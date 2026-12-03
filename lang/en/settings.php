@@ -1,0 +1,16 @@
+<?php
+/**
+ * English settings strings for the oidcprovider plugin
+ */
+
+$lang['issuer_path']    = 'Issuer path: the provider answers at <i>wiki URL</i>/<i>this path</i> (e.g. <code>sso</code>). '
+    . '<b>Changing this after apps are connected breaks every one of them</b> &mdash; the address is part of every '
+    . 'token and every app\'s settings. The provider keeps using the old address until you accept the change on '
+    . 'Admin &rarr; Single Sign-On.';
+$lang['data_dir']       = 'Data folder for keys and registered apps. Must be writable by PHP and should be '
+    . '<b>outside the web root</b>. Leave empty to choose automatically. Moving it needs the folder moved too.';
+$lang['redis_host']     = 'Redis host for short-lived data (e.g. <code>127.0.0.1</code>). Leave empty to use the built-in file store.';
+$lang['redis_port']     = 'Redis port.';
+$lang['redis_password'] = 'Redis password (leave empty if none).';
+$lang['redis_db']       = 'Redis database number.';
+$lang['redis_prefix']   = 'Prefix for all Redis keys used by this plugin.';

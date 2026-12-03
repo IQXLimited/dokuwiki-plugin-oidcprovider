@@ -1,0 +1,21 @@
+<?php
+/**
+ * Default settings for the oidcprovider plugin
+ */
+
+// Path segment under the wiki's URL that the provider answers on. The issuer becomes
+// <wiki URL>/<issuer_path>, e.g. https://example.com/wiki/sso
+// WARNING: once apps are connected, changing this breaks every one of them.
+$conf['issuer_path'] = 'sso';
+
+// Folder for keys, registered apps and other provider data. Leave empty to choose
+// automatically: next to the web root if possible, otherwise inside DokuWiki's data folder.
+$conf['data_dir'] = '';
+
+// Redis for short-lived data (sign-in codes, refresh tokens, rate limits).
+// Leave the host empty to use the built-in file store instead.
+$conf['redis_host']     = '';
+$conf['redis_port']     = 6379;
+$conf['redis_password'] = '';
+$conf['redis_db']       = 0;
+$conf['redis_prefix']   = 'oidcprovider:';

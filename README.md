@@ -1,0 +1,89 @@
+# OpenID Connect Provider for DokuWiki
+
+Turns DokuWiki into an **OpenID Connect identity provider**, so other apps can offer
+"Sign in with your wiki account". Your wiki stays the one place where users and
+groups are managed; which apps someone may sign in to is controlled by their wiki groups.
+
+> **Status: in development.** Phase 1 (status page, signing keys, discovery and JWKS) is done.
+> Sign-in itself (authorize, token, userinfo) is not available yet — do not connect apps.
+
+- Works with any DokuWiki auth backend that provides groups (`authplain`, `authpdo`, `authldap`, `authad`, ...).
+- Sign-in always happens on the wiki's own login page.
+- Authorization code flow with PKCE (S256), RS256-signed ID tokens, refresh tokens with rotation.
+- Short-lived data in Redis (recommended) or a built-in file store.
+- Nothing to run from a shell: keys and folders are created from the admin page.
+
+## Requirements
+
+- DokuWiki 2025-05-14 "Librarian" or newer (developed against 2026-07-14 "Mort")
+- PHP 8.2+ with `openssl`, `json`, `mbstring` (and `redis` if you use Redis)
+- One rewrite rule on your web server (see below)
+
+## Installation
+
+1. Install via the Extension Manager, or copy this repository into `lib/plugins/oidcprovider/`
+   (the folder **must** be named `oidcprovider`).
+2. Open **Admin → Single Sign-On (OpenID Connect)**. It shows a status panel and the exact
+   rewrite rule for your setup.
+3. Add the rewrite rule (below), then press **Generate signing key**.
+4. Optionally configure Redis under **Admin → Configuration Settings → oidcprovider**.
+5. When every check on the status panel is green, the provider is ready.
+
+## The issuer address
+
+The provider answers at `<wiki URL>/<issuer_path>`, e.g. `https://example.com/wiki/sso`
+(`issuer_path` defaults to `sso`). This address — the *issuer* — is written into every token
+and into every connected app's settings.
+
+**Changing `issuer_path` after apps are connected breaks all of them.** To protect against a
+stray change, the plugin records the issuer when the first app is registered and keeps using it;
+if the setting changes later, the status panel turns red and nothing changes until an admin
+presses *Accept new issuer* (after which every app must be reconfigured).
+
+The provider must live under the wiki's path, because it needs the wiki's login cookie to know
+who is signed in.
+
+## Rewrite rules
+
+Replace `wiki/` with your wiki's path (or remove it if the wiki is at the web root) and `sso`
+with your `issuer_path`. The admin page shows these pre-filled for your installation.
+
+**Apache, in DokuWiki's own `.htaccess`:**
+
+```apache
+RewriteEngine On
+RewriteRule ^lib/plugins/oidcprovider/(vendor|src)/ - [F,L]
+RewriteRule ^sso/(.*)$ lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
+```
+
+**OpenLiteSpeed** (reads only the web root `.htaccess`, and only rewrite rules) **or Apache at the web root:**
+
+```apache
+RewriteEngine On
+RewriteRule ^wiki/lib/plugins/oidcprovider/(vendor|src)/ - [F,L]
+RewriteRule ^wiki/sso/(.*)$ wiki/lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
+```
+
+On OpenLiteSpeed, restart the web server after changing `.htaccess`.
+
+**nginx:**
+
+```nginx
+location ^~ /wiki/lib/plugins/oidcprovider/vendor/ { deny all; }
+location ^~ /wiki/lib/plugins/oidcprovider/src/ { deny all; }
+location ^~ /wiki/sso/ {
+    rewrite ^/wiki/sso/(.*)$ /wiki/lib/plugins/oidcprovider/endpoint.php?route=$1 last;
+}
+```
+
+## Data folder
+
+Keys, registered apps and the issuer lock live in a data folder that must be writable by PHP
+and should be **outside the web root**. By default the plugin creates `oidcprovider-data`
+next to the web root; if it can't, it falls back to DokuWiki's data folder. The status panel
+tests whether the folder can be fetched over the web and turns red if it can.
+Include this folder in your backups.
+
+## License
+
+GPL 2 — see [LICENSE](LICENSE). © IQX Limited.

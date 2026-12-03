@@ -1,0 +1,7 @@
+base    oidcprovider
+author  IQX Limited
+email   gareth.johnstone@iqx.co.uk
+date    2026-12-03
+name    OpenID Connect Provider
+desc    Turns DokuWiki into an OpenID Connect identity provider ("Sign in with your wiki account") for other apps, with access controlled by wiki groups
+url     https://github.com/IQXLimited/dokuwiki-plugin-oidcprovider

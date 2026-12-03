@@ -203,6 +203,14 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $http->timeout = 8;
         $body = $http->get($url);
         if ($body === false) {
+            // A CDN (e.g. Cloudflare bot protection) can refuse the server's request to itself
+            // before it ever reaches the wiki; that says nothing about the rewrite rule.
+            $server = strtolower((string)($http->resp_headers['server'] ?? ''));
+            if (in_array((int)$http->status, [403, 429, 503], true) && $server !== '' && strpos($server, 'litespeed') === false
+                && strpos($server, 'apache') === false && strpos($server, 'nginx') === false) {
+                return [$label, 'warn', sprintf(hsc($this->getLang('endpoint_cdn')),
+                    '<code>' . hsc($url) . '</code>', hsc('HTTP ' . $http->status . ' from ' . $server)), ''];
+            }
             $why = $http->status ? 'HTTP ' . $http->status : ($http->error ?: 'no response');
             return [$label, 'fail', sprintf(hsc($this->getLang('endpoint_fail')), '<code>' . hsc($url) . '</code>', hsc($why)), ''];
         }

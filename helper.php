@@ -366,10 +366,11 @@ class helper_plugin_oidcprovider extends Plugin
                 "RewriteEngine On\n"
                 . "RewriteRule ^$plugin/(vendor|src)/ - [F,L]\n"
                 . "RewriteRule ^$q/(.*)\$ $plugin/endpoint.php?route=\$1 [L,QSA]",
+            // OpenLiteSpeed only resolves rewrite targets given as absolute paths (leading slash)
             'OpenLiteSpeed / Apache — in the web root .htaccess' =>
                 "RewriteEngine On\n"
                 . "RewriteRule ^$prefix$plugin/(vendor|src)/ - [F,L]\n"
-                . "RewriteRule ^$prefix$q/(.*)\$ $prefix$plugin/endpoint.php?route=\$1 [L,QSA]",
+                . "RewriteRule ^$prefix$q/(.*)\$ /$prefix$plugin/endpoint.php?route=\$1 [L,QSA]",
             'nginx — in the server block' =>
                 "location ^~ /$prefix$plugin/vendor/ { deny all; }\n"
                 . "location ^~ /$prefix$plugin/src/ { deny all; }\n"

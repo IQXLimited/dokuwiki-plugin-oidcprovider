@@ -61,10 +61,14 @@ RewriteRule ^sso/(.*)$ lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
 ```apache
 RewriteEngine On
 RewriteRule ^wiki/lib/plugins/oidcprovider/(vendor|src)/ - [F,L]
-RewriteRule ^wiki/sso/(.*)$ wiki/lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
+RewriteRule ^wiki/sso/(.*)$ /wiki/lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
 ```
 
+Note the **leading slash** on the target — OpenLiteSpeed doesn't resolve relative rewrite targets.
 On OpenLiteSpeed, restart the web server after changing `.htaccess`.
+
+**Behind a CDN** (e.g. Cloudflare): apps' servers call the token, userinfo and JWKS endpoints
+directly, so make sure bot protection doesn't challenge non-browser requests to `<wiki>/<issuer_path>/`.
 
 **nginx:**
 

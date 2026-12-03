@@ -40,6 +40,9 @@ $lang['issuer_accept']     = 'Accept new issuer';
 $lang['issuer_accepted']   = 'The provider now uses %s. Reconfigure every connected app with the new address.';
 $lang['endpoint_ok']       = 'Discovery document reachable at %s.';
 $lang['endpoint_fail']     = 'Discovery document not reachable at %s (%s). Add the rewrite rule for your web server shown below.';
+$lang['endpoint_cdn']      = 'Could not self-test: the request from this server to %s was refused before reaching the wiki (%s) — '
+    . 'probably CDN bot protection. Open that address in your browser instead: you should see a JSON document. '
+    . 'Apps\' servers will also call the provider, so allow them through your CDN if they get blocked.';
 $lang['endpoint_wrong']    = 'Something answered at %s, but not this provider. Check the rewrite rule shown below.';
 
 // endpoints / rewrite help

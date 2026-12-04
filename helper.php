@@ -241,6 +241,27 @@ class helper_plugin_oidcprovider extends Plugin
     }
 
     /**
+     * Count this request against the per-IP limit for an endpoint. True if over the limit.
+     * Fails open: if the short-lived store is unavailable, nothing is limited here (the endpoint
+     * itself will report the store problem).
+     */
+    public function isRateLimited(string $route): bool
+    {
+        $limit = (int)$this->getConf('rate_limit');
+        if ($limit <= 0) return false;
+        $ip = clientIP(true);
+        try {
+            $n = $this->getShortStore()->hit('rate', $route . '|' . $ip, 60);
+        } catch (\Throwable $e) {
+            return false;
+        }
+        if ($n === $limit + 1) {
+            $this->audit('error', ['detail' => "rate limit reached on $route ($limit per minute)"]);
+        }
+        return $n > $limit;
+    }
+
+    /**
      * Permanent per-user subject IDs (the "sub" claim).
      */
     public function getSubjectStore(): SubjectStore

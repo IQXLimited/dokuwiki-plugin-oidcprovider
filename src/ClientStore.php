@@ -155,10 +155,10 @@ class ClientStore
     protected function clean(array $data): array
     {
         $out = [];
-        foreach (['name', 'type', 'redirect_uris', 'allowed_groups', 'extra_users', 'groups_claim'] as $k) {
+        foreach (['name', 'type', 'redirect_uris', 'post_logout_redirect_uris', 'allowed_groups', 'extra_users', 'groups_claim'] as $k) {
             if (array_key_exists($k, $data)) $out[$k] = $data[$k];
         }
-        foreach (['redirect_uris', 'allowed_groups', 'extra_users'] as $k) {
+        foreach (['redirect_uris', 'post_logout_redirect_uris', 'allowed_groups', 'extra_users'] as $k) {
             if (isset($out[$k])) $out[$k] = array_values(array_map('strval', (array)$out[$k]));
         }
         return $out;

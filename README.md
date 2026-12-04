@@ -5,7 +5,7 @@ Turns DokuWiki into an **OpenID Connect identity provider**, so other apps can o
 groups are managed; which apps someone may sign in to is controlled by their wiki groups.
 
 > **Status: feature-complete, in testing.** Authorization code flow with PKCE, ID tokens, UserInfo,
-> refresh tokens and revocation all work. Hardening (rate limits) and logout are still to come.
+> refresh tokens, revocation, sign-out, rate limits, access management and sign-in metrics.
 
 - Works with any DokuWiki auth backend that provides groups (`authplain`, `authpdo`, `authldap`, `authad`, ...).
 - Sign-in always happens on the wiki's own login page.
@@ -29,6 +29,21 @@ groups are managed; which apps someone may sign in to is controlled by their wik
 4. Optionally configure Redis under **Admin → Configuration Settings → oidcprovider**.
 5. When every check on the status panel is green, the provider is ready.
 
+## The admin page
+
+**Admin → Single Sign-On** has five tabs:
+
+- **Overview** — health at a glance, sign-in metrics (today / 7 / 30 days, people, refusals), a
+  sign-ins-per-day chart, per-app numbers, most active people and the latest activity.
+- **Apps** — register and edit apps (below).
+- **Access** — who is in which app group: a people × group grid with search, paging and per-column
+  all/none toggles, plus a bulk tool to add or remove one group for a pasted list of usernames
+  (and to create a new app group). Only groups with the app prefix (`app_` by default) are shown or
+  changed — other wiki groups are never touched. Changes go through the auth backend (as the User
+  Manager does) and are logged.
+- **Activity** — the full sign-in log, filterable by event, app and user/IP.
+- **Setup** — every status check, the endpoints, and the rewrite rule for your web server.
+
 ## Apps and who can sign in
 
 Register each app under **Admin → Single Sign-On → Add app**:
@@ -38,9 +53,12 @@ Register each app under **Admin → Single Sign-On → Add app**:
 - **Redirect URIs** — matched exactly. `https://` only, plus `http://` on `localhost`, `127.0.0.1`
   and `[::1]` for development. Desktop/mobile apps may use a reverse-domain scheme
   (`com.example.app:/callback`), and their `http://127.0.0.1/...` URIs match any port (RFC 8252).
-- **Allowed groups** — members of any of these wiki groups can sign in. Suggested convention: one group
-  per app (`app_clipsync`, `app_bookstack`), managed in the User Manager. **Extra users** allow one-off
-  exceptions. No groups and no users means nobody; wiki admins are not let in automatically.
+- **Allowed groups** — members of any of these wiki groups can sign in. Suggested convention: a user
+  group and an admin group per app (`app_clipsync`, `app_clipsync_admin` — *Use standard groups*
+  fills these in), both allowed; the app tells them apart from the `groups` claim. **Extra users**
+  allow one-off exceptions. No groups and no users means nobody; wiki admins are not let in
+  automatically.
+- **Sign-out return URIs** — where the app may send people after signing them out (see below).
 - **Groups sent to the app** — by default only groups starting with `app_` (setting
   `groups_claim_prefix`), so apps don't learn internal group names; or all, or none.
 
@@ -64,6 +82,22 @@ Supported: `response_type=code` with PKCE `S256` (required for every app), `prom
 request objects, implicit/hybrid flows, `response_mode` other than `query`.
 
 The admin page lists recent sign-ins and refusals (`audit.log` in the data folder, rotated at 1 MB).
+
+## Signing out
+
+Apps can sign people out of the wiki too (OpenID Connect RP-Initiated Logout): send the browser to
+`<issuer>/logout` with `id_token_hint` (an ID token from the sign-in — expired is fine) and
+`post_logout_redirect_uri` (must be one of the app's registered sign-out return URIs; `state` is
+passed back). If the hint matches whoever is signed in to the wiki, they are signed out at once;
+otherwise they are asked to confirm, so a link on another site can't sign people out. Apps should
+also revoke their own refresh token.
+
+## Rate limits and visitor addresses
+
+Each sign-in endpoint accepts `rate_limit` requests per minute per IP address (default 60; 0 turns
+it off). Rate limits and the sign-in log need the wiki to see visitors' real addresses: behind
+Cloudflare, set DokuWiki's `client_ip_header` to `CF_CONNECTING_IP` (only if the site is reachable
+solely through Cloudflare). The status panel tells you if this is needed.
 
 ## Tokens
 

@@ -17,3 +17,6 @@ $lang['redis_prefix']   = 'Prefix for all Redis keys used by this plugin.';
 $lang['groups_claim_prefix'] = 'Group prefix for the <code>groups</code> claim: by default apps only learn the user\'s '
     . 'groups starting with this (e.g. <code>app_</code>), so internal group names stay private. Each app can be set to '
     . 'receive all groups or none instead.';
+$lang['rate_limit'] = 'Requests per minute allowed from one IP address to each sign-in endpoint (authorize, token, '
+    . 'userinfo, revoke, logout). 0 turns rate limiting off. Needs the wiki to see visitors\' real addresses — see the '
+    . 'status panel.';

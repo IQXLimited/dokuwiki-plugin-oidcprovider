@@ -24,7 +24,9 @@ if (!defined('DOKU_INC')) define('DOKU_INC', dirname(__DIR__, 3) . '/');
 require_once DOKU_INC . 'inc/init.php';
 
 use dokuwiki\plugin\oidcprovider\src\Authorize;
+use dokuwiki\plugin\oidcprovider\src\Logout;
 use dokuwiki\plugin\oidcprovider\src\OAuthError;
+use dokuwiki\plugin\oidcprovider\src\Page;
 use dokuwiki\plugin\oidcprovider\src\TokenService;
 
 /** @var helper_plugin_oidcprovider $OIDC */
@@ -81,7 +83,20 @@ function oidcprovider_cors(array $methods): void
     }
 }
 
+$browserRoute = in_array($route, OIDCPROVIDER_SESSION_ROUTES, true);
+
 try {
+    // per-IP rate limit on everything except the public discovery documents
+    if (in_array($route, ['authorize', 'token', 'userinfo', 'revoke', 'logout'], true)
+        && ($_SERVER['REQUEST_METHOD'] ?? '') !== 'OPTIONS' && $OIDC->isRateLimited($route)) {
+        header('Retry-After: 60');
+        if ($browserRoute) {
+            Page::show(429, $OIDC->getLang('err_rate_title'), '<p>' . hsc($OIDC->getLang('err_rate_text')) . '</p>');
+        }
+        oidcprovider_json(429, ['error' => 'temporarily_unavailable', 'error_description' => 'Too many requests'],
+            false, ['Retry-After' => '60']);
+    }
+
     switch ($route) {
         case '.well-known/openid-configuration':
             $issuer = $OIDC->getIssuer();
@@ -92,6 +107,7 @@ try {
                 'userinfo_endpoint'                              => "$issuer/userinfo",
                 'jwks_uri'                                       => "$issuer/jwks",
                 'revocation_endpoint'                            => "$issuer/revoke",
+                'end_session_endpoint'                           => "$issuer/logout",
                 'response_types_supported'                       => ['code'],
                 'response_modes_supported'                       => ['query'],
                 'grant_types_supported'                          => ['authorization_code', 'refresh_token'],
@@ -118,6 +134,10 @@ try {
             (new Authorize($OIDC))->handle($INPUT);
             exit;
 
+        case 'logout':
+            (new Logout($OIDC))->handle($INPUT);
+            exit;
+
         case 'token':
             oidcprovider_cors(['POST']);
             oidcprovider_json(200, (new TokenService($OIDC))->token($_POST, $_SERVER));
@@ -139,6 +159,11 @@ try {
 } catch (OAuthError $e) {
     oidcprovider_json($e->status, $e->body(), false, $e->headers);
 } catch (Throwable $e) {
+    // details go to the wiki's error log only, never to the visitor
     \dokuwiki\Logger::error('oidcprovider: ' . $e->getMessage(), null, $e->getFile(), $e->getLine());
+    if ($browserRoute) {
+        Page::show(500, $OIDC->getLang('err_server'), '<p>' . hsc($OIDC->getLang('err_server_text')) . '</p>',
+            $OIDC->getLang('authz_back_to_wiki'));
+    }
     oidcprovider_json(500, ['error' => 'server_error']);
 }

@@ -40,6 +40,27 @@ class AuditLog
     }
 
     /**
+     * All events since a time, from the current and the previous (rotated) log, newest first.
+     *
+     * @return array[]
+     */
+    public function since(int $from): array
+    {
+        $out = [];
+        foreach ([$this->file . '.1', $this->file] as $f) {
+            if (!is_file($f)) continue;
+            $fh = @fopen($f, 'r');
+            if ($fh === false) continue;
+            while (($line = fgets($fh)) !== false) {
+                $rec = json_decode($line, true);
+                if (is_array($rec) && (int)($rec['time'] ?? 0) >= $from) $out[] = $rec;
+            }
+            fclose($fh);
+        }
+        return array_reverse($out);
+    }
+
+    /**
      * The most recent events, newest first.
      *
      * @return array[]

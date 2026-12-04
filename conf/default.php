@@ -23,3 +23,6 @@ $conf['redis_prefix']   = 'oidcprovider:';
 // Groups whose name starts with this are sent to apps in the "groups" claim (per app you can
 // instead send all groups or none). Keeps internal group names private by default.
 $conf['groups_claim_prefix'] = 'app_';
+
+// Requests per minute allowed from one IP address to each provider endpoint (0 = no limit).
+$conf['rate_limit'] = 60;

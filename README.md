@@ -62,8 +62,7 @@ Register each app under **Admin → Single Sign-On → Add app**:
 - **Groups sent to the app** — by default only groups starting with `app_` (setting
   `groups_claim_prefix`), so apps don't learn internal group names; or all, or none.
 
-On saving, the app page shows the **client ID** and a block of settings to hand to the app's
-developer. A web app's **client secret is shown once** — only a hash is stored. If it's lost, issue
+On saving, the app page shows the **client ID** and the app's **connection details**. A web app's **client secret is shown once** — only a hash is stored. If it's lost, issue
 a new one from the app page (the old one stops working immediately). Apps can be disabled without
 losing their settings.
 

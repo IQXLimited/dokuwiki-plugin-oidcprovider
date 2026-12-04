@@ -361,13 +361,15 @@ class helper_plugin_oidcprovider extends Plugin
         $plugin = 'lib/plugins/oidcprovider';
         $q      = preg_quote($path, '#');
 
+        // Targets are absolute (leading slash): OpenLiteSpeed doesn't resolve relative ones, Apache accepts both.
+        // A folder's own .htaccess rewrite rules replace its parents' for everything below it (Apache and
+        // OpenLiteSpeed alike), so the rules belong in the wiki folder's .htaccess when it has one.
         return [
-            'Apache — in DokuWiki\'s own .htaccess (wiki folder)' =>
+            'Apache / OpenLiteSpeed — in the wiki folder\'s .htaccess (recommended)' =>
                 "RewriteEngine On\n"
                 . "RewriteRule ^$plugin/(vendor|src)/ - [F,L]\n"
-                . "RewriteRule ^$q/(.*)\$ $plugin/endpoint.php?route=\$1 [L,QSA]",
-            // OpenLiteSpeed only resolves rewrite targets given as absolute paths (leading slash)
-            'OpenLiteSpeed / Apache — in the web root .htaccess' =>
+                . "RewriteRule ^$q/(.*)\$ /$prefix$plugin/endpoint.php?route=\$1 [L,QSA]",
+            'Apache / OpenLiteSpeed — in the web root .htaccess (only if the wiki folder has no .htaccess)' =>
                 "RewriteEngine On\n"
                 . "RewriteRule ^$prefix$plugin/(vendor|src)/ - [F,L]\n"
                 . "RewriteRule ^$prefix$q/(.*)\$ /$prefix$plugin/endpoint.php?route=\$1 [L,QSA]",

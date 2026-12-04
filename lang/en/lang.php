@@ -48,8 +48,9 @@ $lang['endpoint_wrong']    = 'Something answered at %s, but not this provider. C
 // endpoints / rewrite help
 $lang['endpoints']         = 'Endpoints';
 $lang['rewrite']           = 'Rewrite rule';
-$lang['rewrite_intro']     = 'The provider needs one rewrite rule so its addresses work. Use the one for your web server '
-    . '(OpenLiteSpeed reads only the web root .htaccess, and only rewrite rules). The first line blocks direct access to the '
-    . 'plugin\'s libraries.';
+$lang['rewrite_intro']     = 'The provider needs one rewrite rule so its addresses work. Use the one for your web server. '
+    . 'With Apache or OpenLiteSpeed, put it in the wiki folder\'s own .htaccess: if that file has rewrite rules, rules in a '
+    . 'parent folder\'s .htaccess are ignored for the wiki. OpenLiteSpeed needs a restart after changes. The first line blocks '
+    . 'direct access to the plugin\'s libraries.';
 
 $lang['err_action']        = 'Action failed: %s';

@@ -48,15 +48,22 @@ who is signed in.
 Replace `wiki/` with your wiki's path (or remove it if the wiki is at the web root) and `sso`
 with your `issuer_path`. The admin page shows these pre-filled for your installation.
 
-**Apache, in DokuWiki's own `.htaccess`:**
+**Apache or OpenLiteSpeed, in the wiki folder's own `.htaccess` (recommended):**
 
 ```apache
 RewriteEngine On
 RewriteRule ^lib/plugins/oidcprovider/(vendor|src)/ - [F,L]
-RewriteRule ^sso/(.*)$ lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
+RewriteRule ^sso/(.*)$ /wiki/lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
 ```
 
-**OpenLiteSpeed** (reads only the web root `.htaccess`, and only rewrite rules) **or Apache at the web root:**
+Put the lines after DokuWiki's own `RewriteEngine on`, before its other rules. Patterns are relative to the
+wiki folder; the target is an absolute path (**leading slash** — OpenLiteSpeed doesn't resolve relative targets).
+
+Why the wiki folder: when a folder's `.htaccess` contains rewrite rules, Apache and OpenLiteSpeed both ignore the
+rewrite rules of parent folders for everything inside it. DokuWiki ships a `.htaccess`, so rules placed in the
+web root `.htaccess` silently do nothing for the wiki.
+
+**Only if the wiki folder has no `.htaccess`** — in the web root `.htaccess`:
 
 ```apache
 RewriteEngine On
@@ -64,8 +71,7 @@ RewriteRule ^wiki/lib/plugins/oidcprovider/(vendor|src)/ - [F,L]
 RewriteRule ^wiki/sso/(.*)$ /wiki/lib/plugins/oidcprovider/endpoint.php?route=$1 [L,QSA]
 ```
 
-Note the **leading slash** on the target — OpenLiteSpeed doesn't resolve relative rewrite targets.
-On OpenLiteSpeed, restart the web server after changing `.htaccess`.
+On OpenLiteSpeed, restart the web server after changing any `.htaccess`.
 
 **Behind a CDN** (e.g. Cloudflare): apps' servers call the token, userinfo and JWKS endpoints
 directly, so make sure bot protection doesn't challenge non-browser requests to `<wiki>/<issuer_path>/`.

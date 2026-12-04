@@ -59,6 +59,12 @@ Register each app under **Admin → Single Sign-On → Add app**:
   allow one-off exceptions. No groups and no users means nobody; wiki admins are not let in
   automatically.
 - **Sign-out return URIs** — where the app may send people after signing them out (see below).
+- **Ask people to approve** (on by default for new apps) — before the first sign-in, people see what
+  the app will receive (their name, username and picture, email, app groups, staying signed in), with
+  the actual values, and choose *Allow* or *Cancel*. "Don't ask again" is remembered per person and app
+  (`consents.json`, keyed by subject ID); they are asked again if the app later wants more scopes, or
+  after an admin presses *Ask everyone again* on the app page. *Cancel* returns `error=access_denied`
+  to the app; `prompt=consent` forces the screen and `prompt=none` returns `consent_required`.
 - **Groups sent to the app** — by default only groups starting with `app_` (setting
   `groups_claim_prefix`), so apps don't learn internal group names; or all, or none.
 
@@ -107,7 +113,8 @@ solely through Cloudflare). The status panel tells you if this is needed.
 | ID token | 10 min | RS256 JWT with `kid`; `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `auth_time` (when known), `at_hash` + claims by scope |
 | Refresh token | 30 days | only with the `offline_access` scope; replaced on every use; reusing an old one revokes the whole sign-in |
 
-Claims by scope: `profile` → `name`, `preferred_username`; `email` → `email`, `email_verified` (always
+Claims by scope: `profile` → `name`, `preferred_username`, `picture` (setting `picture_url`; by default
+Gravatar from the email address, as many wiki templates use); `email` → `email`, `email_verified` (always
 `false` — the wiki doesn't verify addresses); `groups` → `groups` (filtered per app, see above).
 
 `sub` is a random UUID per user, kept in `subjects.json`. It never changes for a person: renaming a

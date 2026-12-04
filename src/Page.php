@@ -57,9 +57,22 @@ class Page
   h1 { font-size: 1.3em; margin: 0 0 0.8em; }
   .site { color: #666; font-size: 0.9em; margin: 0 0 1.2em; }
   a { color: #2b73b7; }
+  ul.scopes { list-style: none; padding: 0; margin: 1em 0 1.2em; border: 1px solid #e3e3e3; border-radius: 6px; }
+  ul.scopes li { padding: .7em .9em; border-bottom: 1px solid #e3e3e3; display: flex; flex-direction: column; gap: .15em; }
+  ul.scopes li:last-child { border-bottom: 0; }
+  ul.scopes small { color: #666; }
+  label.remember { display: block; margin: 0 0 1em; font-size: .95em; }
+  p.actions { display: flex; gap: .6em; margin: 0 0 1em; }
+  p.actions button, form button { font: inherit; padding: .5em 1.3em; border-radius: 6px; border: 1px solid #ccc;
+         background: #fff; color: #222; cursor: pointer; }
+  p.actions button.primary { background: #2b73b7; border-color: #2b73b7; color: #fff; font-weight: 600; }
+  p.who { color: #666; font-size: .88em; margin: 0; display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+  p.who img { border-radius: 50%; }
   @media (prefers-color-scheme: dark) {
     body { background: #1b1b1b; color: #ddd; } main { background: #262626; border-color: #3a3a3a; }
     .site { color: #999; } a { color: #7ab3ea; }
+    ul.scopes, ul.scopes li { border-color: #3a3a3a; } ul.scopes small, p.who { color: #999; }
+    p.actions button, form button { background: #333; color: #ddd; border-color: #555; }
   }
 </style>
 </head>

@@ -117,7 +117,7 @@ try {
                 'scopes_supported'                               => ['openid', 'profile', 'email', 'groups', 'offline_access'],
                 'claims_supported'                               => [
                     'sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce',
-                    'name', 'preferred_username', 'email', 'email_verified', 'groups',
+                    'name', 'preferred_username', 'picture', 'email', 'email_verified', 'groups',
                 ],
                 'token_endpoint_auth_methods_supported'          => ['client_secret_basic', 'client_secret_post', 'none'],
                 'revocation_endpoint_auth_methods_supported'     => ['client_secret_basic', 'client_secret_post', 'none'],

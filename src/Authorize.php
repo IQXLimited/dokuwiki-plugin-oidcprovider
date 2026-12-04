@@ -14,7 +14,9 @@ use dokuwiki\Input\Input;
  *    and send the browser to the wiki's own login page. After login, the plugin's DOKUWIKI_STARTED
  *    hook sends the browser back here with ?resume=<id>.
  * 4. Signed in: check the user may use this app (wiki groups). No → "no access" page.
- *    Yes → issue a single-use code (60 s) and redirect to the app with code, state and iss.
+ * 5. If the app is set to ask for approval and the person hasn't approved these scopes before,
+ *    show what will be shared, with Allow / Cancel.
+ * 6. Issue a single-use code (60 s) and redirect to the app with code, state and iss.
  *
  * @license GPL 2 (https://www.gnu.org/licenses/gpl-2.0.html)
  */
@@ -23,6 +25,7 @@ class Authorize
     public const PENDING_TTL = 600;
     public const CODE_TTL = 60;
     public const SESSION_KEY = 'oidcprovider_pending';
+    public const CONSENT_KEY = 'oidcprovider_consent';
 
     /** Request parameters kept when a sign-in is parked for the wiki login */
     protected const PARAMS = [
@@ -46,6 +49,10 @@ class Authorize
      */
     public function handle(Input $input): void
     {
+        if ($input->post->has('consent')) {
+            $this->decide($input);
+            return;
+        }
         $fresh = false;     // did the user just log in for this request?
         if ($input->has('resume')) {
             $params = $this->resume($input->str('resume'));
@@ -74,7 +81,10 @@ class Authorize
         return $params;
     }
 
-    protected function process(array $p, bool $fresh): void
+    /**
+     * @param string|null $decision 'allow' / 'deny' when coming back from the approval screen
+     */
+    protected function process(array $p, bool $fresh, ?string $decision = null, bool $remember = false): void
     {
         /** @var \dokuwiki\Extension\AuthPlugin $auth */
         global $auth, $INPUT;
@@ -146,7 +156,23 @@ class Authorize
                 sprintf(hsc($this->h->getLang('authz_denied')), hsc($client['name']), hsc($user)));
         }
 
-        // ── 5. issue the code ──
+        // ── 5. approval screen, if the app asks for one ──
+        if ($decision === 'deny') {
+            $this->h->audit('denied', $this->who($user, $client, 'declined on the approval screen'));
+            $back('access_denied', 'The user declined');
+        }
+        if (!empty($client['consent'])) {
+            $consents = $this->h->getConsentStore();
+            $sub = $this->h->getSubjectStore()->forUser($user);
+            if ($decision === 'allow') {
+                if ($remember) $consents->grant($sub, $clientId, $scopes);
+            } elseif (in_array('consent', $prompt, true) || !$consents->covers($sub, $clientId, $scopes)) {
+                if (in_array('none', $prompt, true)) $back('consent_required', 'The user has not approved this app yet');
+                $this->askApproval($p, $fresh, $client, $user, $info, $groups, $scopes);
+            }
+        }
+
+        // ── 6. issue the code ──
         $code = self::randomToken();
         $this->h->getShortStore()->put('code', $code, [
             'client_id'      => $clientId,
@@ -165,6 +191,74 @@ class Authorize
             'state' => $state,
             'iss'   => $this->h->getIssuer(),
         ], static fn($v) => $v !== null));
+    }
+
+    /**
+     * Show what the app will receive, with Allow / Cancel.
+     *
+     * The request is parked (10 minutes) under a random ID that is also kept in the wiki session;
+     * the form must come back from the same session and the same signed-in user.
+     */
+    protected function askApproval(array $p, bool $fresh, array $client, string $user, array $info, array $groups,
+                                   array $scopes): void
+    {
+        global $conf;
+        $id = self::randomToken();
+        $this->h->getShortStore()->put('consent', $id, ['params' => $p, 'fresh' => $fresh, 'user' => $user],
+            self::PENDING_TTL);
+        $_SESSION[DOKU_COOKIE][self::CONSENT_KEY] = $id;
+
+        $L = fn(string $k) => $this->h->getLang($k);
+        $items = ['<li><b>' . hsc($L('consent_openid')) . '</b><small>' . sprintf(hsc($L('consent_openid_hint')), hsc($user)) . '</small></li>'];
+        if (in_array('profile', $scopes, true)) {
+            $pic = $this->h->getPictureUrl($user, $info);
+            $items[] = '<li><b>' . hsc($L($pic ? 'consent_profile_pic' : 'consent_profile')) . '</b><small>'
+                . hsc(($info['name'] ?? $user) . ' · ' . $user) . '</small></li>';
+        }
+        if (in_array('email', $scopes, true) && !empty($info['mail'])) {
+            $items[] = '<li><b>' . hsc($L('consent_email')) . '</b><small>' . hsc($info['mail']) . '</small></li>';
+        }
+        if (in_array('groups', $scopes, true)) {
+            $shared = AccessPolicy::groupsClaim($client, $groups, $this->h->getGroupsClaimPrefix());
+            $items[] = '<li><b>' . hsc($L('consent_groups')) . '</b><small>'
+                . ($shared ? hsc(implode(', ', $shared)) : hsc($L('consent_groups_none'))) . '</small></li>';
+        }
+        if (in_array('offline_access', $scopes, true)) {
+            $items[] = '<li><b>' . hsc($L('consent_offline')) . '</b><small>' . hsc($L('consent_offline_hint')) . '</small></li>';
+        }
+
+        $html = '<p>' . sprintf(hsc($L('consent_intro')), '<b>' . hsc($client['name']) . '</b>') . '</p>'
+            . '<ul class="scopes">' . implode('', $items) . '</ul>'
+            . '<form method="post" action="' . hsc($this->h->getEndpoint('authorize')) . '">'
+            . '<input type="hidden" name="consent" value="' . hsc($id) . '">'
+            . '<label class="remember"><input type="checkbox" name="remember" value="1" checked> '
+            . sprintf(hsc($L('consent_remember')), hsc($client['name'])) . '</label>'
+            . '<p class="actions"><button type="submit" name="decision" value="allow" class="primary">' . hsc($L('consent_allow'))
+            . '</button><button type="submit" name="decision" value="deny">' . hsc($L('consent_deny')) . '</button></p></form>'
+            . '<p class="who">' . (($pic = $this->h->getPictureUrl($user, $info)) !== null
+                ? '<img src="' . hsc($pic) . '" alt="" width="28" height="28" referrerpolicy="no-referrer"> ' : '')
+            . sprintf(hsc($L('consent_signed_in_as')), hsc($info['name'] ?? $user), hsc($conf['title'] ?? ''))
+            . ' <a href="' . hsc($this->h->getEndpoint('logout')) . '">' . hsc($L('consent_not_you')) . '</a></p>';
+        session_write_close();
+        Page::show(200, sprintf($L('consent_title'), $client['name']), $html);
+    }
+
+    /**
+     * The approval screen was answered.
+     */
+    protected function decide(Input $input): void
+    {
+        global $INPUT;
+        $id = $input->post->str('consent');
+        $mine = $_SESSION[DOKU_COOKIE][self::CONSENT_KEY] ?? '';
+        unset($_SESSION[DOKU_COOKIE][self::CONSENT_KEY]);
+        $rec = ($id !== '' && is_string($mine) && hash_equals($mine, $id))
+            ? $this->h->getShortStore()->take('consent', $id) : null;
+        if ($rec === null || $rec['user'] !== $INPUT->server->str('REMOTE_USER')) {
+            $this->errorPage(400, 'authz_expired_title', $this->h->getLang('authz_expired'));
+        }
+        $decision = $input->post->str('decision') === 'allow' ? 'allow' : 'deny';
+        $this->process($rec['params'], (bool)$rec['fresh'], $decision, $input->post->bool('remember'));
     }
 
     /**

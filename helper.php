@@ -3,6 +3,7 @@
 use dokuwiki\Extension\Plugin;
 use dokuwiki\plugin\oidcprovider\src\AuditLog;
 use dokuwiki\plugin\oidcprovider\src\ClientStore;
+use dokuwiki\plugin\oidcprovider\src\ConsentStore;
 use dokuwiki\plugin\oidcprovider\src\ShortStore;
 use dokuwiki\plugin\oidcprovider\src\SubjectStore;
 
@@ -269,6 +270,33 @@ class helper_plugin_oidcprovider extends Plugin
         $dir = $this->getDataDir();
         if ($dir === null) throw new \RuntimeException('No usable data folder');
         return new SubjectStore($dir, [$this, 'writePrivateFile']);
+    }
+
+    /**
+     * Remembered approvals (for apps that ask before signing in).
+     */
+    public function getConsentStore(): ConsentStore
+    {
+        $dir = $this->getDataDir();
+        if ($dir === null) throw new \RuntimeException('No usable data folder');
+        return new ConsentStore($dir, [$this, 'writePrivateFile']);
+    }
+
+    /**
+     * Profile picture URL for the "picture" claim, from the picture_url setting, or null.
+     * Placeholders: {email_sha256} {email_md5} (of the trimmed, lower-cased address), {user}.
+     */
+    public function getPictureUrl(string $user, array $info): ?string
+    {
+        $tpl = trim((string)$this->getConf('picture_url'));
+        if ($tpl === '') return null;
+        $mail = strtolower(trim((string)($info['mail'] ?? '')));
+        if ($mail === '' && strpos($tpl, '{email_') !== false) return null;
+        return strtr($tpl, [
+            '{email_sha256}' => hash('sha256', $mail),
+            '{email_md5}'    => md5($mail),
+            '{user}'         => rawurlencode($user),
+        ]);
     }
 
     public function getAuditLog(): AuditLog

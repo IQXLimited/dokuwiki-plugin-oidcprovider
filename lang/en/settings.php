@@ -20,3 +20,6 @@ $lang['groups_claim_prefix'] = 'Group prefix for the <code>groups</code> claim: 
 $lang['rate_limit'] = 'Requests per minute allowed from one IP address to each sign-in endpoint (authorize, token, '
     . 'userinfo, revoke, logout). 0 turns rate limiting off. Needs the wiki to see visitors\' real addresses — see the '
     . 'status panel.';
+$lang['picture_url'] = 'Profile picture sent to apps (the <code>picture</code> claim). Placeholders: '
+    . '<code>{email_sha256}</code>, <code>{email_md5}</code> (of the person\'s email address), <code>{user}</code>. '
+    . 'The default uses Gravatar, like many wiki templates do. Leave empty to send no picture.';

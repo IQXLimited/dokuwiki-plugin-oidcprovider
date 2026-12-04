@@ -12,3 +12,4 @@ $meta['redis_db']       = ['numeric', '_min' => 0];
 $meta['redis_prefix']   = ['string', '_pattern' => '/^[A-Za-z0-9:_-]{1,40}$/'];
 $meta['groups_claim_prefix'] = ['string', '_pattern' => '/^[A-Za-z0-9_.-]*$/'];
 $meta['rate_limit'] = ['numeric', '_min' => 0];
+$meta['picture_url'] = ['string'];

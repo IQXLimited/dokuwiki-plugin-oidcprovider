@@ -118,8 +118,15 @@ class admin_plugin_oidcprovider extends AdminPlugin
                     }
                     $app = $this->helper->getClientStore()->get($id);
                     $this->helper->getClientStore()->delete($id);
+                    $this->helper->getConsentStore()->forgetApp($id);
                     msg(sprintf($this->getLang('app_deleted'), hsc($app['name'] ?? $id)), 1);
                     $this->redirect(['tab' => 'apps']);
+                    break;
+
+                case 'forget_consents':
+                    $this->helper->getConsentStore()->forgetApp($id);
+                    msg($this->getLang('consents_forgotten'), 1);
+                    $this->redirect(['app' => $id]);
                     break;
 
                 case 'access_save':
@@ -166,6 +173,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
             'extra_users'               => array_values(array_unique(array_filter(array_map([$auth, 'cleanUser'],
                 AccessPolicy::splitList($INPUT->post->str('extra_users'))), 'strlen'))),
             'groups_claim'              => $claim,
+            'consent'                   => $INPUT->post->bool('consent'),
         ];
 
         $errors = [];
@@ -537,6 +545,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
             echo '<span class="oidc-app-host">' . hsc(implode(', ', array_unique(array_map(
                     static fn($u) => (string)(parse_url($u, PHP_URL_HOST) ?: $u), $app['redirect_uris'])))) . '</span>';
             echo '<span class="oidc-app-who">' . $this->whoChips($app) . '</span>';
+            if (!empty($app['consent'])) echo '<span class="oidc-app-host">' . hsc($this->getLang('asks_approval')) . '</span>';
             echo '<span class="oidc-app-stats">' . sprintf(hsc($this->getLang('app_card_stats')), $st['signins'], $st['people'])
                 . ' · ' . hsc($this->getLang('m_col_last')) . ' ' . ($st['last'] ? $this->ago($st['last']) : '—') . '</span>';
             echo '</a>';
@@ -568,7 +577,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $app = ($this->form ?? $saved ?? []) + [
                 'name' => '', 'type' => AccessPolicy::TYPE_CONFIDENTIAL, 'redirect_uris' => [],
                 'post_logout_redirect_uris' => [], 'allowed_groups' => [], 'extra_users' => [],
-                'groups_claim' => AccessPolicy::CLAIM_PREFIX,
+                'groups_claim' => AccessPolicy::CLAIM_PREFIX, 'consent' => $isNew,
             ];
 
         echo '<div class="oidc-apphead"><h2>' . hsc($isNew ? $this->getLang('app_add') : $saved['name']) . '</h2>';
@@ -691,6 +700,9 @@ class admin_plugin_oidcprovider extends AdminPlugin
             echo '<option value="' . $v . '"' . ($app['groups_claim'] === $v ? ' selected' : '') . '>' . hsc($label) . '</option>';
         }
         echo '</select><small>' . hsc($this->getLang('f_claim_hint')) . '</small></div>';
+        echo '<div class="oidc-field"><label class="oidc-check"><input type="checkbox" name="consent" value="1"'
+            . (!empty($app['consent']) ? ' checked' : '') . '> ' . hsc($this->getLang('f_consent')) . '</label>'
+            . '<small>' . hsc($this->getLang('f_consent_hint')) . '</small></div>';
         echo '</div></div>';
 
         echo '<div class="oidc-actions"><button type="submit" class="oidc-btn oidc-btn-primary">'
@@ -721,6 +733,16 @@ class admin_plugin_oidcprovider extends AdminPlugin
                 . '</small><label class="oidc-confirm"><input type="checkbox" name="confirm" value="1"> '
                 . hsc($this->getLang('secret_confirm')) . '</label></div>'
                 . '<button type="submit" class="oidc-btn">' . hsc($this->getLang('secret_new')) . '</button></form>';
+        }
+
+        if (!empty($app['consent'])) {
+            $n = $this->helper->getConsentStore()->countForApp($id);
+            echo '<form method="post" action="' . $this->url(['app' => $id]) . '" class="oidc-manage-row">'
+                . $this->hidden('forget_consents', ['app' => $id])
+                . '<div><b>' . hsc($this->getLang('consents_title')) . '</b><small>'
+                . sprintf(hsc($this->getLang('consents_count')), $n) . '</small></div>'
+                . '<button type="submit" class="oidc-btn"' . ($n ? '' : ' disabled') . '>' . hsc($this->getLang('consents_forget'))
+                . '</button></form>';
         }
 
         echo '<form method="post" action="' . $this->url(['app' => $id]) . '" class="oidc-manage-row oidc-danger">'

@@ -315,6 +315,8 @@ class TokenService
         if (in_array('profile', $scope, true)) {
             $claims['name'] = (string)($info['name'] ?? $user);
             $claims['preferred_username'] = $user;
+            $picture = $this->h->getPictureUrl($user, $info);
+            if ($picture !== null) $claims['picture'] = $picture;
         }
         if (in_array('email', $scope, true) && !empty($info['mail'])) {
             $claims['email'] = (string)$info['mail'];

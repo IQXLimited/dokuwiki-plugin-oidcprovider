@@ -26,3 +26,7 @@ $conf['groups_claim_prefix'] = 'app_';
 
 // Requests per minute allowed from one IP address to each provider endpoint (0 = no limit).
 $conf['rate_limit'] = 60;
+
+// Profile picture sent to apps (claim "picture", with the profile scope). Placeholders:
+// {email_sha256}, {email_md5} (of the lower-cased email address), {user}. Empty = no picture.
+$conf['picture_url'] = 'https://www.gravatar.com/avatar/{email_sha256}?s=256&d=mp';

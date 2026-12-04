@@ -288,6 +288,32 @@ $lang['err_rate_title']         = 'Too many requests';
 $lang['err_rate_text']          = 'Too many sign-in requests from your network. Please wait a minute and try again.';
 $lang['err_action']             = 'Action failed: %s';
 
+// ── approval screen ──
+$lang['f_consent']              = 'Ask people to approve before they first sign in';
+$lang['f_consent_hint']         = 'Shows what the app will receive (name, email, groups…) with Allow / Cancel. People can tick '
+    . '"don\'t ask again"; they are asked again if the app later wants more.';
+$lang['asks_approval']          = 'Asks for approval';
+$lang['consents_title']         = 'Saved approvals';
+$lang['consents_count']         = '%d people have approved this app and won\'t be asked again.';
+$lang['consents_forget']        = 'Ask everyone again';
+$lang['consents_forgotten']     = 'Saved approvals cleared: everyone will be asked again at their next sign-in.';
+$lang['consent_title']          = 'Sign in to %s';
+$lang['consent_intro']          = '%s would like to:';
+$lang['consent_openid']         = 'Know who you are';
+$lang['consent_openid_hint']    = 'Your wiki account (%s) — never your password';
+$lang['consent_profile']        = 'See your name and username';
+$lang['consent_profile_pic']    = 'See your name, username and profile picture';
+$lang['consent_email']          = 'See your email address';
+$lang['consent_groups']         = 'See your app groups';
+$lang['consent_groups_none']    = 'none right now';
+$lang['consent_offline']        = 'Keep you signed in';
+$lang['consent_offline_hint']   = 'Until you sign out of the app, or lose access';
+$lang['consent_remember']       = 'Don\'t ask again for %s';
+$lang['consent_allow']          = 'Allow';
+$lang['consent_deny']           = 'Cancel';
+$lang['consent_signed_in_as']   = 'Signed in to %2$s as %1$s.';
+$lang['consent_not_you']        = 'Not you?';
+
 // ── for script.js ──
 $lang['js']['copied']           = 'Copied';
 $lang['js']['unsaved']          = 'You have unsaved access changes.';

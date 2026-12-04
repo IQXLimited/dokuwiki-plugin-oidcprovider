@@ -71,7 +71,7 @@ class AccessAndMetricsTest extends DokuWikiTest
     {
         $now = mktime(12, 0, 0, 6, 15, 2026);
         $day = 86400;
-        $apps = ['c1' => ['name' => 'ClipSync'], 'c2' => ['name' => 'BookStack']];
+        $apps = ['c1' => ['name' => 'My App'], 'c2' => ['name' => 'BookStack']];
         $events = [
             ['time' => $now - 60, 'event' => 'signin', 'user' => 'alice', 'client' => 'c1'],
             ['time' => $now - 3 * $day, 'event' => 'signin', 'user' => 'bob', 'client' => 'c1'],

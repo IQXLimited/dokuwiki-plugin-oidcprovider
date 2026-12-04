@@ -637,7 +637,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
         echo '<div class="oidc-fsec"><div class="oidc-fsec-head"><h3>' . hsc($this->getLang('sec_app')) . '</h3>'
             . '<p>' . hsc($this->getLang('sec_app_hint')) . '</p></div><div class="oidc-fsec-body">';
         echo '<div class="oidc-field"><label for="oidc-name">' . hsc($this->getLang('f_name')) . '</label>'
-            . '<input id="oidc-name" type="text" name="name" required maxlength="80" placeholder="ClipSync" value="' . hsc($app['name']) . '"></div>';
+            . '<input id="oidc-name" type="text" name="name" required maxlength="80" placeholder="My App" value="' . hsc($app['name']) . '"></div>';
         echo '<fieldset class="oidc-field"><legend>' . hsc($this->getLang('f_type')) . '</legend><div class="oidc-choice">';
         foreach ([AccessPolicy::TYPE_CONFIDENTIAL, AccessPolicy::TYPE_PUBLIC] as $t) {
             echo '<label class="oidc-option"><input type="radio" name="type" value="' . $t . '"'
@@ -651,7 +651,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
             . '<p>' . hsc($this->getLang('sec_urls_hint')) . '</p></div><div class="oidc-fsec-body">';
         echo '<div class="oidc-field"><label for="oidc-redirects">' . hsc($this->getLang('f_redirects')) . '</label>'
             . '<textarea id="oidc-redirects" name="redirect_uris" rows="3" required placeholder="https://app.example.com/auth/callback'
-            . "\n" . 'http://localhost:4200/auth/callback">' . hsc(implode("\n", $app['redirect_uris'])) . '</textarea>'
+            . "\n" . 'http://localhost:3000/auth/callback">' . hsc(implode("\n", $app['redirect_uris'])) . '</textarea>'
             . '<small>' . hsc($this->getLang('f_redirects_hint')) . '</small></div>';
         echo '<div class="oidc-field"><label for="oidc-logout">' . hsc($this->getLang('f_logout_uris'))
             . ' <span class="oidc-opt">' . hsc($this->getLang('optional')) . '</span></label>'

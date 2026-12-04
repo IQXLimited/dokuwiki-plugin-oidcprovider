@@ -35,10 +35,10 @@ class ClientStoreTest extends DokuWikiTest
     protected function appData(array $override = []): array
     {
         return $override + [
-            'name'           => 'ClipSync',
+            'name'           => 'My App',
             'type'           => AccessPolicy::TYPE_CONFIDENTIAL,
-            'redirect_uris'  => ['https://clipsync.example.com/auth/callback'],
-            'allowed_groups' => ['app_clipsync'],
+            'redirect_uris'  => ['https://myapp.example.com/auth/callback'],
+            'allowed_groups' => ['app_myapp'],
             'extra_users'    => [],
             'groups_claim'   => AccessPolicy::CLAIM_PREFIX,
         ];
@@ -53,7 +53,7 @@ class ClientStoreTest extends DokuWikiTest
         $this->assertGreaterThanOrEqual(43, strlen($secret));
 
         $app = $this->store->get($id);
-        $this->assertSame('ClipSync', $app['name']);
+        $this->assertSame('My App', $app['name']);
         $this->assertTrue($app['enabled']);
         $this->assertTrue($this->store->verifySecret($app, $secret));
         $this->assertFalse($this->store->verifySecret($app, $secret . 'x'));
@@ -77,9 +77,9 @@ class ClientStoreTest extends DokuWikiTest
     {
         [$id, $secret] = $this->store->create($this->appData());
 
-        $this->assertNull($this->store->update($id, $this->appData(['name' => 'ClipSync 2'])));
+        $this->assertNull($this->store->update($id, $this->appData(['name' => 'MyApp 2'])));
         $app = $this->store->get($id);
-        $this->assertSame('ClipSync 2', $app['name']);
+        $this->assertSame('MyApp 2', $app['name']);
         $this->assertTrue($this->store->verifySecret($app, $secret), 'secret kept on edit');
 
         // to public: secret dropped

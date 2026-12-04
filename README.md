@@ -54,7 +54,7 @@ Register each app under **Admin → Single Sign-On → Add app**:
   and `[::1]` for development. Desktop/mobile apps may use a reverse-domain scheme
   (`com.example.app:/callback`), and their `http://127.0.0.1/...` URIs match any port (RFC 8252).
 - **Allowed groups** — members of any of these wiki groups can sign in. Suggested convention: a user
-  group and an admin group per app (`app_clipsync`, `app_clipsync_admin` — *Use standard groups*
+  group and an admin group per app (`app_myapp`, `app_myapp_admin` — *Use standard groups*
   fills these in), both allowed; the app tells them apart from the `groups` claim. **Extra users**
   allow one-off exceptions. No groups and no users means nobody; wiki admins are not let in
   automatically.

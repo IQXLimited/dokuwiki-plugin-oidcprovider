@@ -486,7 +486,7 @@ class helper_plugin_oidcprovider extends Plugin
      */
     public function getRewriteSnippets(): array
     {
-        $base   = trim(DOKU_BASE, '/');                       // e.g. "iqxhelp" or ""
+        $base   = trim(DOKU_BASE, '/');                       // e.g. "wiki" or ""
         $prefix = $base === '' ? '' : $base . '/';
         $issuerPath = parse_url($this->getIssuer(), PHP_URL_PATH) ?? '';
         $path   = trim(substr($issuerPath, strlen(rtrim(DOKU_BASE, '/'))), '/'); // e.g. "sso"

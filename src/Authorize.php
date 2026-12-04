@@ -10,7 +10,7 @@ use dokuwiki\Input\Input;
  * 1. Validate the app and its redirect URI. Until both are trusted, problems are shown on an error
  *    page here — never sent to the redirect URI (that would be an open redirect).
  * 2. Validate the rest of the request; problems go back to the app as error=… on its redirect URI.
- * 3. Not signed in to the wiki: park the request (10 minutes), remember its ID in the wiki session
+ * 3. Not signed in to the wiki: park the request (5 minutes), remember its ID in the wiki session
  *    and send the browser to the wiki's own login page. After login, the plugin's DOKUWIKI_STARTED
  *    hook sends the browser back here with ?resume=<id>.
  * 4. Signed in: check the user may use this app (wiki groups). No → "no access" page.
@@ -23,6 +23,12 @@ use dokuwiki\Input\Input;
 class Authorize
 {
     public const PENDING_TTL = 600;
+
+    /** How long a sign-in waits for the wiki login (seconds) */
+    public const LOGIN_TTL = 300;
+
+    /** Hidden field on the login form that ties the login to the parked sign-in */
+    public const LOGIN_FIELD = 'oidc_pending';
     public const CODE_TTL = 60;
     public const SESSION_KEY = 'oidcprovider_pending';
     public const CONSENT_KEY = 'oidcprovider_consent';
@@ -300,9 +306,10 @@ class Authorize
     protected function parkAndLogin(array $params): void
     {
         $id = self::randomToken();
-        $this->h->getShortStore()->put('pending', $id, $params, self::PENDING_TTL);
+        $this->h->getShortStore()->put('pending', $id, $params, self::LOGIN_TTL);
         $_SESSION[DOKU_COOKIE][self::SESSION_KEY] = $id;
-        $this->redirectTo(wl('', ['do' => 'login'], true, '&'), []);
+        // the ID in the login page's address marks that page (and only that one) as this sign-in's
+        $this->redirectTo(wl('', ['do' => 'login', self::LOGIN_FIELD => $id], true, '&'), []);
     }
 
     protected function who(string $user, array $client, string $detail): array

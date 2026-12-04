@@ -13,6 +13,8 @@ use dokuwiki\plugin\oidcprovider\src\Authorize;
  * and sends them back to the authorization endpoint to finish, and on the login page says which
  * app they are signing in to.
  *
+ * Also keeps the permanent subject IDs in step when users are renamed or deleted.
+ *
  * @license GPL 2 (https://www.gnu.org/licenses/gpl-2.0.html)
  */
 class action_plugin_oidcprovider extends ActionPlugin
@@ -21,6 +23,29 @@ class action_plugin_oidcprovider extends ActionPlugin
     public function register(EventHandler $controller)
     {
         $controller->register_hook('DOKUWIKI_STARTED', 'AFTER', $this, 'handleStarted');
+        $controller->register_hook('AUTH_USER_CHANGE', 'AFTER', $this, 'handleUserChange');
+    }
+
+    /**
+     * Keep subject IDs in step with the user database: a renamed user keeps theirs, a deleted
+     * user's is forgotten (so a new account with the same name doesn't inherit it).
+     */
+    public function handleUserChange(Event $event): void
+    {
+        if (empty($event->data['modification_result'])) return;
+        /** @var helper_plugin_oidcprovider $helper */
+        $helper = plugin_load('helper', 'oidcprovider');
+        if ($helper->getDataDir() === null) return;
+        try {
+            $params = $event->data['params'];
+            if ($event->data['type'] === 'modify' && isset($params[1]['user']) && $params[1]['user'] !== '') {
+                $helper->getSubjectStore()->rename((string)$params[0], (string)$params[1]['user']);
+            } elseif ($event->data['type'] === 'delete') {
+                $helper->getSubjectStore()->forget(array_map('strval', (array)$params[0]));
+            }
+        } catch (Throwable $e) {
+            \dokuwiki\Logger::error('oidcprovider: updating subject IDs: ' . $e->getMessage());
+        }
     }
 
     /**

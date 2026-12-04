@@ -23,15 +23,27 @@ if (!in_array($route, OIDCPROVIDER_SESSION_ROUTES, true) && !defined('NOSESSION'
 if (!defined('DOKU_INC')) define('DOKU_INC', dirname(__DIR__, 3) . '/');
 require_once DOKU_INC . 'inc/init.php';
 
+use dokuwiki\plugin\oidcprovider\src\Authorize;
+use dokuwiki\plugin\oidcprovider\src\OAuthError;
+use dokuwiki\plugin\oidcprovider\src\TokenService;
+
 /** @var helper_plugin_oidcprovider $OIDC */
 $OIDC = plugin_load('helper', 'oidcprovider');
+
+// Back-channel routes run without a session, so DokuWiki hasn't set up its user database:
+// load the auth backend (no login processing — these requests carry no wiki cookies).
+if (defined('NOSESSION') && empty($auth)) {
+    $auth = plugin_load('auth', $conf['authtype']);
+    if (!$auth || !$auth->success) $auth = null;
+}
 
 /**
  * Send a JSON response and stop.
  *
  * @param mixed $data
+ * @param array<string,string> $headers
  */
-function oidcprovider_json(int $status, $data, bool $publicCache = false): void
+function oidcprovider_json(int $status, $data, bool $publicCache = false, array $headers = []): void
 {
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
@@ -42,9 +54,31 @@ function oidcprovider_json(int $status, $data, bool $publicCache = false): void
         header('Cache-Control: public, max-age=300');
     } else {
         header('Cache-Control: no-store');
+        header('Pragma: no-cache');
     }
+    foreach ($headers as $k => $v) header("$k: $v");
     echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
     exit;
+}
+
+/**
+ * CORS for the back-channel endpoints. They use no cookies, so allowing any origin exposes
+ * nothing; it lets browser-based (public) apps call them. Answers preflight requests.
+ */
+function oidcprovider_cors(array $methods): void
+{
+    header('Access-Control-Allow-Origin: *');
+    header('Access-Control-Allow-Headers: Authorization, Content-Type');
+    header('Access-Control-Allow-Methods: ' . implode(', ', array_merge($methods, ['OPTIONS'])));
+    header('Access-Control-Max-Age: 600');
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+    if (!in_array($_SERVER['REQUEST_METHOD'] ?? '', $methods, true)) {
+        oidcprovider_json(405, ['error' => 'invalid_request', 'error_description' => 'Method not allowed'],
+            false, ['Allow' => implode(', ', $methods)]);
+    }
 }
 
 try {
@@ -81,12 +115,29 @@ try {
             oidcprovider_json(200, $OIDC->getJwks(), true);
 
         case 'authorize':
-            (new \dokuwiki\plugin\oidcprovider\src\Authorize($OIDC))->handle($INPUT);
+            (new Authorize($OIDC))->handle($INPUT);
+            exit;
+
+        case 'token':
+            oidcprovider_cors(['POST']);
+            oidcprovider_json(200, (new TokenService($OIDC))->token($_POST, $_SERVER));
+
+        case 'userinfo':
+            oidcprovider_cors(['GET', 'POST']);
+            oidcprovider_json(200, (new TokenService($OIDC))->userinfo($_POST, $_SERVER));
+
+        case 'revoke':
+            oidcprovider_cors(['POST']);
+            (new TokenService($OIDC))->revoke($_POST, $_SERVER);
+            http_response_code(200);
+            header('Cache-Control: no-store');
             exit;
 
         default:
             oidcprovider_json(404, ['error' => 'not_found']);
     }
+} catch (OAuthError $e) {
+    oidcprovider_json($e->status, $e->body(), false, $e->headers);
 } catch (Throwable $e) {
     \dokuwiki\Logger::error('oidcprovider: ' . $e->getMessage(), null, $e->getFile(), $e->getLine());
     oidcprovider_json(500, ['error' => 'server_error']);

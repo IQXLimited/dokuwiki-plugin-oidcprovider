@@ -4,9 +4,8 @@ Turns DokuWiki into an **OpenID Connect identity provider**, so other apps can o
 "Sign in with your wiki account". Your wiki stays the one place where users and
 groups are managed; which apps someone may sign in to is controlled by their wiki groups.
 
-> **Status: in development.** Done: status page, signing keys, discovery and JWKS, registering apps,
-> the authorization endpoint with the wiki-login hand-off. Not yet: token, userinfo and revocation
-> endpoints — apps can't complete a sign-in yet.
+> **Status: feature-complete, in testing.** Authorization code flow with PKCE, ID tokens, UserInfo,
+> refresh tokens and revocation all work. Hardening (rate limits) and logout are still to come.
 
 - Works with any DokuWiki auth backend that provides groups (`authplain`, `authpdo`, `authldap`, `authad`, ...).
 - Sign-in always happens on the wiki's own login page.
@@ -65,6 +64,30 @@ Supported: `response_type=code` with PKCE `S256` (required for every app), `prom
 request objects, implicit/hybrid flows, `response_mode` other than `query`.
 
 The admin page lists recent sign-ins and refusals (`audit.log` in the data folder, rotated at 1 MB).
+
+## Tokens
+
+| | Lifetime | Notes |
+|---|---|---|
+| Authorization code | 60 s | single use; replaying it revokes everything issued for it |
+| Access token | 10 min | opaque; for the UserInfo endpoint |
+| ID token | 10 min | RS256 JWT with `kid`; `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `auth_time` (when known), `at_hash` + claims by scope |
+| Refresh token | 30 days | only with the `offline_access` scope; replaced on every use; reusing an old one revokes the whole sign-in |
+
+Claims by scope: `profile` → `name`, `preferred_username`; `email` → `email`, `email_verified` (always
+`false` — the wiki doesn't verify addresses); `groups` → `groups` (filtered per app, see above).
+
+`sub` is a random UUID per user, kept in `subjects.json`. It never changes for a person: renaming a
+user in the User Manager keeps it, deleting a user forgets it. **Back up the data folder** — losing
+`subjects.json` would give everyone new IDs in every app.
+
+Every code exchange, refresh and UserInfo call re-reads the user from the wiki and re-checks the
+app's groups, so removing someone from a group (or deleting them) locks them out of the app at its
+next refresh. Refreshes return a new ID token with current claims.
+
+Client authentication at the token and revocation endpoints: `client_secret_basic` (credentials
+form-decoded per RFC 6749 §2.3.1), `client_secret_post`, or `none` for desktop/mobile apps.
+Revoking a refresh token (RFC 7009) ends the whole sign-in.
 
 ## The issuer address
 

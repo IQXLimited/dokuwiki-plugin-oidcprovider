@@ -4,6 +4,7 @@ use dokuwiki\Extension\Plugin;
 use dokuwiki\plugin\oidcprovider\src\AuditLog;
 use dokuwiki\plugin\oidcprovider\src\ClientStore;
 use dokuwiki\plugin\oidcprovider\src\ShortStore;
+use dokuwiki\plugin\oidcprovider\src\SubjectStore;
 
 /**
  * OpenID Connect Provider — shared helper
@@ -237,6 +238,16 @@ class helper_plugin_oidcprovider extends Plugin
             if (!$this->writePrivateFile($file, $key)) throw new \RuntimeException('Cannot write record.key');
         }
         return $key;
+    }
+
+    /**
+     * Permanent per-user subject IDs (the "sub" claim).
+     */
+    public function getSubjectStore(): SubjectStore
+    {
+        $dir = $this->getDataDir();
+        if ($dir === null) throw new \RuntimeException('No usable data folder');
+        return new SubjectStore($dir, [$this, 'writePrivateFile']);
     }
 
     public function getAuditLog(): AuditLog

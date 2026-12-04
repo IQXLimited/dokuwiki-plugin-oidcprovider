@@ -38,6 +38,17 @@ class SubjectAndJwtTest extends DokuWikiTest
         $this->assertNull($s->userFor('nope'));
     }
 
+    public function testForUsersMatchesForUser(): void
+    {
+        $s = $this->helper->getSubjectStore();
+        $a = $s->forUser('ann');
+        $all = $s->forUsers(['cat', 'ann', 'dan']);
+        $this->assertSame(['cat', 'ann', 'dan'], array_keys($all));
+        $this->assertSame($a, $all['ann'], 'existing ID kept');
+        $this->assertSame($all['cat'], $s->forUser('cat'), 'new IDs are saved');
+        $this->assertSame($all, $s->forUsers(['cat', 'ann', 'dan']));
+    }
+
     public function testRenameAndDeleteViaUserManagerEvents(): void
     {
         /** @var \dokuwiki\Extension\AuthPlugin $auth */

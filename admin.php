@@ -602,7 +602,67 @@ class admin_plugin_oidcprovider extends AdminPlugin
 
         if ($saved) $this->htmlAppSettingsBox($id, $saved);
         $this->htmlAppForm($isNew ? '' : $id, $app);
+        if ($saved) $this->htmlAppPeople($id, $saved);
         if ($saved) $this->htmlAppManage($id, $saved);
+    }
+
+    /**
+     * Everyone who can sign in to the app with their subject IDs, for linking accounts the app
+     * already has (e.g. BookStack's "External Authentication ID").
+     */
+    protected function htmlAppPeople(string $id, array $app): void
+    {
+        /** @var \dokuwiki\Extension\AuthPlugin $auth */
+        global $auth;
+        if (!$auth || !$auth->canDo('getUsers')) return;
+
+        $check = ['enabled' => true] + $app;   // list people even while the app is switched off
+        $people = [];
+        foreach ($auth->retrieveUsers(0, 0) as $user => $info) {
+            if (AccessPolicy::canSignIn($check, (string)$user, (array)($info['grps'] ?? []))) $people[(string)$user] = $info;
+        }
+        uksort($people, 'strnatcasecmp');
+
+        echo '<details class="oidc-card oidc-panel oidc-people"><summary><h3>' . hsc($this->getLang('people_title')) . '</h3>'
+            . '<span class="oidc-badge">' . count($people) . '</span></summary>'
+            . '<p class="oidc-muted">' . hsc($this->getLang('people_intro')) . '</p>';
+        if (!$people) {
+            echo '<p class="oidc-t-warn">' . hsc($this->getLang('people_none')) . '</p></details>';
+            return;
+        }
+        $subs = $this->helper->getSubjectStore()->forUsers(array_keys($people));
+
+        echo '<div class="oidc-scroll"><table class="oidc-table"><thead><tr><th>' . hsc($this->getLang('col_user')) . '</th><th>'
+            . hsc($this->getLang('col_name')) . '</th><th>' . hsc($this->getLang('col_email')) . '</th><th>'
+            . hsc($this->getLang('col_sub')) . '</th></tr></thead><tbody>';
+        $csv = "username,name,email,sub\n";
+        $sql = '';
+        foreach ($people as $user => $info) {
+            $mail = (string)($info['mail'] ?? '');
+            echo '<tr><td>' . hsc($user) . '</td><td>' . hsc($info['name'] ?? '') . '</td><td>' . hsc($mail) . '</td><td><code>'
+                . hsc($subs[$user]) . '</code></td></tr>';
+            $csv .= implode(',', array_map([$this, 'csvField'], [$user, (string)($info['name'] ?? ''), $mail, $subs[$user]])) . "\n";
+            if ($mail !== '') {
+                $sql .= "UPDATE users SET external_auth_id = '" . $subs[$user] . "' WHERE LOWER(email) = LOWER('"
+                    . str_replace(['\\', "'"], ['\\\\', "''"], $mail) . "') AND (external_auth_id IS NULL OR external_auth_id = '');\n";
+            }
+        }
+        echo '</tbody></table></div>';
+
+        echo '<div class="oidc-panel-head"><h4>' . hsc($this->getLang('people_csv')) . '</h4>'
+            . '<button type="button" class="oidc-btn oidc-btn-small" data-oidc-copy="oidc-people-csv">' . hsc($this->getLang('copy')) . '</button></div>'
+            . '<pre class="oidc-settings" id="oidc-people-csv">' . hsc($csv) . '</pre>';
+        echo '<div class="oidc-panel-head"><h4>' . hsc($this->getLang('people_sql')) . '</h4>'
+            . '<button type="button" class="oidc-btn oidc-btn-small" data-oidc-copy="oidc-people-sql">' . hsc($this->getLang('copy')) . '</button></div>'
+            . '<p class="oidc-muted">' . hsc($this->getLang('people_sql_hint')) . '</p>'
+            . '<pre class="oidc-settings" id="oidc-people-sql">' . hsc($sql) . '</pre>';
+        echo '</details>';
+    }
+
+    protected function csvField(string $v): string
+    {
+        if (preg_match('/^[=+\-@\t\r]/', $v)) $v = "'" . $v;   // keep spreadsheets from treating it as a formula
+        return preg_match('/[",\r\n]/', $v) ? '"' . str_replace('"', '""', $v) . '"' : $v;
     }
 
     /**

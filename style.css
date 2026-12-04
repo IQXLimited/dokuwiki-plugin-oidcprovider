@@ -562,14 +562,18 @@
 }
 .plugin_oidcprovider .oidc-filter input[type=search] { flex: 1 1 16em; max-width: 24em; }
 .plugin_oidcprovider .oidc-filter select { width: auto; }
-.plugin_oidcprovider details.oidc-bulk > summary {
+.plugin_oidcprovider details.oidc-bulk > summary,
+.plugin_oidcprovider details.oidc-people > summary {
     cursor: pointer;
     display: flex;
     gap: .6em;
     align-items: baseline;
     list-style: revert;
 }
-.plugin_oidcprovider details.oidc-bulk[open] > summary { margin-bottom: 1em; }
+.plugin_oidcprovider details.oidc-bulk[open] > summary,
+.plugin_oidcprovider details.oidc-people[open] > summary { margin-bottom: 1em; }
+.plugin_oidcprovider details.oidc-people > summary h3 { margin: 0; }
+.plugin_oidcprovider details.oidc-people h4 { margin: 1.2em 0 .4em; font-size: 1em; }
 .plugin_oidcprovider .oidc-bulk-form {
     display: grid;
     grid-template-columns: 1fr minmax(14em, 20em);

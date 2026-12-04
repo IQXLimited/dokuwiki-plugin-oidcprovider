@@ -40,6 +40,29 @@ class SubjectStore
     }
 
     /**
+     * Subject IDs for several users at once, creating any that are missing (one write).
+     *
+     * @param string[] $users
+     * @return array<string,string> user => subject ID, in the order given
+     */
+    public function forUsers(array $users): array
+    {
+        $map = $this->json->read()['subjects'] ?? [];
+        if (array_diff($users, array_keys($map))) {
+            $this->json->modify(static function (array $data) use ($users, &$map) {
+                $map = $data['subjects'] ?? [];
+                foreach ($users as $u) {
+                    if (!isset($map[$u])) $map[$u] = self::uuid4();
+                }
+                return ['version' => 1, 'subjects' => $map];
+            });
+        }
+        $out = [];
+        foreach ($users as $u) $out[$u] = (string)$map[$u];
+        return $out;
+    }
+
+    /**
      * Who has this subject ID? (null if nobody)
      */
     public function userFor(string $sub): ?string

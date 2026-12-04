@@ -18,7 +18,6 @@
     --oidc-muted: __text_neu__;
     --oidc-card: __background__;
     --oidc-soft: __background_alt__;
-    max-width: 72em;
     line-height: 1.45;
 }
 
@@ -173,10 +172,11 @@
 .plugin_oidcprovider .oidc-chart {
     width: 100%;
     height: auto;
+    max-height: 15em;
     display: block;
 }
 .plugin_oidcprovider .oidc-chart-grid { stroke: var(--oidc-line); stroke-width: 1; }
-.plugin_oidcprovider .oidc-chart-axis { fill: var(--oidc-muted); font-size: 10px; }
+.plugin_oidcprovider .oidc-chart-axis { fill: var(--oidc-muted); font-size: 15px; }
 .plugin_oidcprovider .oidc-chart-ok { fill: var(--oidc-accent); }
 .plugin_oidcprovider .oidc-chart-bad { fill: var(--oidc-fail); opacity: .8; }
 .plugin_oidcprovider .oidc-chart-hit { fill: transparent; }
@@ -441,7 +441,15 @@
 .plugin_oidcprovider form.oidc-manage-row { display: flex; }
 .plugin_oidcprovider form.oidc-bulk-form { display: grid; }
 .plugin_oidcprovider fieldset.oidc-field { text-align: left; width: auto; }
-.plugin_oidcprovider fieldset.oidc-field legend { text-align: left; }
+.plugin_oidcprovider fieldset.oidc-field legend {
+    text-align: left;
+    /* Bootstrap-based templates style legends as big headings */
+    font-size: inherit;
+    line-height: inherit;
+    border: 0;
+    width: auto;
+    color: inherit;
+}
 .plugin_oidcprovider .oidc-form { padding: 0; }
 .plugin_oidcprovider .oidc-fsec {
     display: grid;

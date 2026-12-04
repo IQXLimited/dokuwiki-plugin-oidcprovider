@@ -470,8 +470,8 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $max = 1;
         foreach ($days as $d) $max = max($max, $d['signin'] + $d['denied']);
         $top = $max <= 4 ? 4 : (int)ceil($max / 4) * 4;
-        $w = 24;
-        $h = 140;
+        $w = 40;
+        $h = 150;
         $n = count($days);
         $width = $n * $w + 34;
         $svg = '<svg class="oidc-chart" viewBox="0 0 ' . $width . ' ' . ($h + 28) . '" role="img" aria-label="'
@@ -479,12 +479,12 @@ class admin_plugin_oidcprovider extends AdminPlugin
         foreach ([0, 0.5, 1] as $f) {
             $y = round($h - $f * $h) + 4;
             $svg .= '<line class="oidc-chart-grid" x1="30" x2="' . $width . '" y1="' . $y . '" y2="' . $y . '"/>'
-                . '<text class="oidc-chart-axis" x="24" y="' . ($y + 4) . '" text-anchor="end">' . round($f * $top) . '</text>';
+                . '<text class="oidc-chart-axis" x="26" y="' . ($y + 4) . '" text-anchor="end">' . round($f * $top) . '</text>';
         }
         $i = 0;
         foreach ($days as $date => $d) {
             $x = 34 + $i * $w;
-            $bw = $w - 6;
+            $bw = $w - 10;
             $hs = $d['signin'] / $top * $h;
             $hd = $d['denied'] / $top * $h;
             $label = date('j M', strtotime($date));

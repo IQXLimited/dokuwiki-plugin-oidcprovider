@@ -169,6 +169,9 @@ On OpenLiteSpeed, restart the web server after changing any `.htaccess`.
 
 **Behind a CDN** (e.g. Cloudflare): apps' servers call the token, userinfo and JWKS endpoints
 directly, so make sure bot protection doesn't challenge non-browser requests to `<wiki>/<issuer_path>/`.
+If the CDN caches `lib/exe/css.php` and `js.php`, the admin page can look unstyled after a plugin
+update: save **Configuration Settings** once (DokuWiki then changes the stylesheet's address), or
+purge those from the CDN.
 
 **nginx:**
 

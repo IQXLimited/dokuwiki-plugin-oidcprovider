@@ -637,3 +637,4 @@
     .plugin_oidcprovider .oidc-bulk-form { grid-template-columns: 1fr; }
     .plugin_oidcprovider .oidc-manage-row { flex-direction: column; align-items: flex-start; }
 }
+.plugin_oidcprovider td.oidc-subcell { white-space: nowrap; }

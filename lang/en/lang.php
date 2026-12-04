@@ -293,12 +293,10 @@ $lang['f_consent']              = 'Ask people to approve before they first sign 
 $lang['f_consent_hint']         = 'Shows what the app will receive (name, email, groups…) with Allow / Cancel. People can tick '
     . '"don\'t ask again"; they are asked again if the app later wants more.';
 $lang['asks_approval']          = 'Asks for approval';
-$lang['people_title']    = 'Link existing accounts';
-$lang['people_intro']    = 'If this app already has its own accounts, link each one to the wiki by the person\'s ID (the "sub" claim) before switching the app to wiki sign-in. The IDs never change, even if a username does. This lists everyone who can sign in to this app.';
+$lang['people_title']    = 'People and their IDs';
+$lang['people_intro']    = 'Each person\'s permanent ID (the "sub" claim). If the app already has its own accounts, it can pair them up with these, usually in its own user settings. The IDs never change, even if a username does.';
 $lang['people_none']     = 'Nobody can sign in to this app yet. Give people its groups on the Access tab first.';
 $lang['people_csv']      = 'As CSV';
-$lang['people_sql']      = 'As SQL (BookStack)';
-$lang['people_sql_hint'] = 'Run against the BookStack database to set each matching account\'s External Authentication ID by email address. Accounts that already have an ID are left alone.';
 $lang['col_user']        = 'Username';
 $lang['col_name']        = 'Name';
 $lang['col_email']       = 'Email';

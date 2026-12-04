@@ -607,8 +607,8 @@ class admin_plugin_oidcprovider extends AdminPlugin
     }
 
     /**
-     * Everyone who can sign in to the app with their subject IDs, for linking accounts the app
-     * already has (e.g. BookStack's "External Authentication ID").
+     * Everyone who can sign in to the app with their subject IDs, so accounts the app already has
+     * can be paired up in the app itself (e.g. BookStack's "External Authentication ID" field).
      */
     protected function htmlAppPeople(string $id, array $app): void
     {
@@ -636,26 +636,20 @@ class admin_plugin_oidcprovider extends AdminPlugin
             . hsc($this->getLang('col_name')) . '</th><th>' . hsc($this->getLang('col_email')) . '</th><th>'
             . hsc($this->getLang('col_sub')) . '</th></tr></thead><tbody>';
         $csv = "username,name,email,sub\n";
-        $sql = '';
+        $n = 0;
         foreach ($people as $user => $info) {
             $mail = (string)($info['mail'] ?? '');
-            echo '<tr><td>' . hsc($user) . '</td><td>' . hsc($info['name'] ?? '') . '</td><td>' . hsc($mail) . '</td><td><code>'
-                . hsc($subs[$user]) . '</code></td></tr>';
+            $cell = 'oidc-sub-' . (++$n);
+            echo '<tr><td>' . hsc($user) . '</td><td>' . hsc($info['name'] ?? '') . '</td><td>' . hsc($mail) . '</td><td class="oidc-subcell"><code id="'
+                . $cell . '">' . hsc($subs[$user]) . '</code> <button type="button" class="oidc-btn oidc-btn-small" data-oidc-copy="' . $cell . '">'
+                . hsc($this->getLang('copy')) . '</button></td></tr>';
             $csv .= implode(',', array_map([$this, 'csvField'], [$user, (string)($info['name'] ?? ''), $mail, $subs[$user]])) . "\n";
-            if ($mail !== '') {
-                $sql .= "UPDATE users SET external_auth_id = '" . $subs[$user] . "' WHERE LOWER(email) = LOWER('"
-                    . str_replace(['\\', "'"], ['\\\\', "''"], $mail) . "') AND (external_auth_id IS NULL OR external_auth_id = '');\n";
-            }
         }
         echo '</tbody></table></div>';
 
         echo '<div class="oidc-panel-head"><h4>' . hsc($this->getLang('people_csv')) . '</h4>'
             . '<button type="button" class="oidc-btn oidc-btn-small" data-oidc-copy="oidc-people-csv">' . hsc($this->getLang('copy')) . '</button></div>'
             . '<pre class="oidc-settings" id="oidc-people-csv">' . hsc($csv) . '</pre>';
-        echo '<div class="oidc-panel-head"><h4>' . hsc($this->getLang('people_sql')) . '</h4>'
-            . '<button type="button" class="oidc-btn oidc-btn-small" data-oidc-copy="oidc-people-sql">' . hsc($this->getLang('copy')) . '</button></div>'
-            . '<p class="oidc-muted">' . hsc($this->getLang('people_sql_hint')) . '</p>'
-            . '<pre class="oidc-settings" id="oidc-people-sql">' . hsc($sql) . '</pre>';
         echo '</details>';
     }
 

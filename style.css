@@ -582,13 +582,15 @@
 .plugin_oidcprovider .oidc-bulk-form .oidc-field { margin: 0; }
 .plugin_oidcprovider .oidc-bulk-side { display: flex; flex-direction: column; gap: 1em; }
 
-.plugin_oidcprovider .oidc-gridwrap {
-    overflow: auto;
-    max-height: 70vh;
+.plugin_oidcprovider .oidc-gridwrap { overflow: visible; }
+@media (max-width: 800px) {
+    .plugin_oidcprovider .oidc-gridwrap { overflow-x: auto; }
 }
-.plugin_oidcprovider table.oidc-access thead th {
+.plugin_oidcprovider table.oidc-access thead tr:last-child th {
     position: sticky;
     top: 0;
+}
+.plugin_oidcprovider table.oidc-access thead th {
     background: var(--oidc-card);
     z-index: 1;
     text-transform: none;
@@ -596,9 +598,49 @@
     font-size: .85em;
     vertical-align: bottom;
 }
-.plugin_oidcprovider table.oidc-access th.oidc-gcol { text-align: center; min-width: 8em; }
-.plugin_oidcprovider .oidc-gcol .oidc-gname { display: block; font-family: monospace; font-size: 1.05em; color: __text__; }
-.plugin_oidcprovider .oidc-gcol small { display: block; font-weight: 400; color: var(--oidc-muted); margin: .1em 0 .2em; }
+.plugin_oidcprovider table.oidc-access th.oidc-gcol { text-align: center; min-width: 7em; width: 9em; }
+.plugin_oidcprovider .oidc-gcol .oidc-gname { display: block; font-size: 1.1em; font-weight: 600; color: __text__; }
+.plugin_oidcprovider .oidc-gcol .oidc-gname em { font-style: normal; color: var(--oidc-muted); font-weight: 500; }
+.plugin_oidcprovider .oidc-gcol small { display: block; font-weight: 400; color: var(--oidc-muted); margin: .1em 0 .25em; }
+.plugin_oidcprovider .oidc-gcol small code { font-size: .9em; background: none; padding: 0; color: inherit; }
+.plugin_oidcprovider table.oidc-access tr.oidc-approw th {
+    text-align: center;
+    font-size: .95em;
+    font-weight: 600;
+    color: __text__;
+    border-bottom: 2px solid var(--oidc-accent);
+    padding-bottom: .3em;
+}
+.plugin_oidcprovider table.oidc-access tr.oidc-approw th:first-child { border-bottom-color: transparent; }
+.plugin_oidcprovider table.oidc-access tr.oidc-approw th + th { border-left: 6px solid var(--oidc-card); }
+
+/* app picker on the Access tab */
+.plugin_oidcprovider .oidc-appnav { display: flex; flex-wrap: wrap; gap: .4em; margin: 0 0 1.2em; }
+.plugin_oidcprovider .oidc-appnav a {
+    display: inline-flex;
+    align-items: center;
+    gap: .45em;
+    padding: .4em .9em;
+    border: 1px solid var(--oidc-line);
+    border-radius: 999px;
+    background: var(--oidc-card);
+    color: __text__ !important;
+    text-decoration: none !important;
+    font-weight: 500;
+}
+.plugin_oidcprovider .oidc-appnav a:hover { border-color: var(--oidc-accent); }
+.plugin_oidcprovider .oidc-appnav a.oidc-on { background: var(--oidc-accent); border-color: var(--oidc-accent); color: #fff !important; }
+.plugin_oidcprovider .oidc-appnav .oidc-count {
+    font-size: .8em;
+    padding: 0 .5em;
+    border-radius: 999px;
+    background: var(--oidc-soft);
+    color: var(--oidc-muted);
+    font-variant-numeric: tabular-nums;
+}
+.plugin_oidcprovider .oidc-appnav a.oidc-on .oidc-count { background: rgba(255, 255, 255, .25); color: #fff; }
+.plugin_oidcprovider .oidc-appnav a:focus-visible { outline: 2px solid var(--oidc-accent); outline-offset: 2px; }
+.plugin_oidcprovider td.oidc-person { min-width: 16em; }
 .plugin_oidcprovider td.oidc-person b { display: block; font-weight: 600; }
 .plugin_oidcprovider td.oidc-person small { color: var(--oidc-muted); }
 .plugin_oidcprovider td.oidc-cell { text-align: center !important; vertical-align: middle !important; }

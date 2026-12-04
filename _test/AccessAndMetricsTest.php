@@ -67,6 +67,39 @@ class AccessAndMetricsTest extends DokuWikiTest
         $this->assertSame(['app_a' => ['One', 'Two'], 'app_b' => ['Two']], $cols);
     }
 
+    public function testShortLabels(): void
+    {
+        global $auth;
+        $am = new AccessManager($auth, 'app_');
+        $this->assertSame(
+            ['app_bs' => '', 'app_bs_admin' => 'admin', 'app_bs_tns' => 'tns'],
+            $am->shortLabels(['app_bs', 'app_bs_admin', 'app_bs_tns'])
+        );
+        $this->assertSame(
+            ['app_bs_admin' => 'admin', 'app_bs_editor' => 'editor'],
+            $am->shortLabels(['app_bs_admin', 'app_bs_editor'])
+        );
+        $this->assertSame(['app_wiki' => ''], $am->shortLabels(['app_wiki']), 'a lone group is the app\'s users');
+        $this->assertSame(['app_a' => 'a', 'app_b' => 'b'], $am->shortLabels(['app_a', 'app_b']));
+    }
+
+    public function testListAndCountForGroups(): void
+    {
+        /** @var \dokuwiki\Extension\AuthPlugin $auth */
+        global $auth;
+        $auth->triggerUserMod('create', ['una', 'pw', 'Una', 'una@example.com', ['user', 'app_p']]);
+        $auth->triggerUserMod('create', ['vic', 'pw', 'Vic', 'vic@example.com', ['user', 'app_q']]);
+        $am = new AccessManager($auth, 'app_');
+
+        $with = $am->listUsers('', 'with', 1, 50, ['app_p']);
+        $this->assertArrayHasKey('una', $with['users']);
+        $this->assertArrayNotHasKey('vic', $with['users']);
+        $this->assertArrayNotHasKey('una', $am->listUsers('', 'without', 1, 50, ['app_p'])['users']);
+        $this->assertArrayHasKey('vic', $am->listUsers('', 'with', 1, 50)['users'], 'any app group');
+        $this->assertSame(1, $am->countWith(['app_p']));
+        $this->assertSame(2, $am->countWith(['app_p', 'app_q']));
+    }
+
     public function testMetrics(): void
     {
         $now = mktime(12, 0, 0, 6, 15, 2026);

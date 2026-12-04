@@ -20,7 +20,7 @@ use dokuwiki\plugin\oidcprovider\src\Metrics;
 class admin_plugin_oidcprovider extends AdminPlugin
 {
     protected const TABS = ['overview', 'apps', 'access', 'activity', 'setup'];
-    protected const PER_PAGE_PEOPLE = 50;
+    protected const PER_PAGE_PEOPLE = 100;
     protected const PER_PAGE_EVENTS = 100;
 
     /** @var helper_plugin_oidcprovider */
@@ -229,8 +229,8 @@ class admin_plugin_oidcprovider extends AdminPlugin
             }
         }
         msg($changed ? sprintf($this->getLang('access_saved'), $changed) : $this->getLang('access_nochange'), $changed ? 1 : 0);
-        $this->redirect(['tab' => 'access', 'q' => $INPUT->post->str('q'), 'scope' => $INPUT->post->str('scope'),
-            'p' => $INPUT->post->int('p')]);
+        $this->redirect(array_filter(['tab' => 'access', 'for' => $INPUT->post->str('for'), 'q' => $INPUT->post->str('q'),
+            'scope' => $INPUT->post->str('scope'), 'p' => (string)$INPUT->post->int('p')], 'strlen'));
     }
 
     /**
@@ -246,13 +246,13 @@ class admin_plugin_oidcprovider extends AdminPlugin
         if ($group === '__new') $group = trim($INPUT->post->str('new_group'));
         if (!$am->isAppGroup($group)) {
             msg(sprintf($this->getLang('bulk_bad_group'), hsc($group), hsc($this->helper->getGroupsClaimPrefix())), -1);
-            $this->redirect(['tab' => 'access']);
+            $this->redirect(array_filter(['tab' => 'access', 'for' => $INPUT->post->str('for')], 'strlen'));
         }
         $add = $INPUT->post->str('op') !== 'remove';
         $users = AccessPolicy::splitList($INPUT->post->str('users'));
         if (!$users) {
             msg($this->getLang('bulk_no_users'), -1);
-            $this->redirect(['tab' => 'access']);
+            $this->redirect(array_filter(['tab' => 'access', 'for' => $INPUT->post->str('for')], 'strlen'));
         }
         $res = $am->bulk($users, $group, $add);
         foreach ($res['changed'] as $u) $this->auditAccess($u, $add ? [$group] : [], $add ? [] : [$group]);
@@ -264,7 +264,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
         if ($res['unknown']) {
             msg(sprintf($this->getLang('bulk_unknown'), hsc(implode(', ', $res['unknown']))), 2);
         }
-        $this->redirect(['tab' => 'access']);
+        $this->redirect(array_filter(['tab' => 'access', 'for' => $INPUT->post->str('for')], 'strlen'));
     }
 
     protected function auditAccess(string $user, array $added, array $removed): void
@@ -822,28 +822,49 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $cols = $am->columns($this->helper->getWikiGroups(), $apps);
         $prefix = $this->helper->getGroupsClaimPrefix();
 
+        // which app's groups to show: one app (default: the first) or everything
+        $views = $this->accessViews($apps, $cols, $am);
+        $for = $INPUT->str('for');
+        if (!isset($views[$for])) $for = (string)array_key_first($views);
+        $view = $views[$for];
+        $viewGroups = array_keys($view['cols']);
+
         $q = trim($INPUT->str('q'));
-        $scope = in_array($INPUT->str('scope'), ['with', 'without'], true) ? $INPUT->str('scope') : 'all';
+        $scope = in_array($INPUT->str('scope'), ['with', 'all', 'without'], true) ? $INPUT->str('scope') : 'with';
+        if ($q !== '') $scope = 'all';   // a search looks through everyone, so new people can be added
         $page = max(1, $INPUT->int('p', 1));
-        $list = $am->listUsers($q, $scope, $page, self::PER_PAGE_PEOPLE);
+        $list = $am->listUsers($q, $scope, $page, self::PER_PAGE_PEOPLE, $view['groups']);
         $pages = max(1, (int)ceil($list['total'] / self::PER_PAGE_PEOPLE));
+        $keep = ['tab' => 'access', 'for' => $for, 'q' => $q, 'scope' => $scope === 'with' ? '' : $scope];
 
         echo '<p class="oidc-muted">' . sprintf(hsc($this->getLang('access_intro')), '<code>' . hsc($prefix) . '</code>') . '</p>';
         if (!$editable) echo '<div class="oidc-callout oidc-callout-warn">' . hsc($this->getLang('access_readonly')) . '</div>';
+
+        // app picker
+        if (count($views) > 1) {
+            echo '<nav class="oidc-appnav" aria-label="' . hsc($this->getLang('access_for')) . '">';
+            foreach ($views as $key => $v) {
+                echo '<a href="' . $this->url(['tab' => 'access', 'for' => $key]) . '"' . ($key === $for ? ' class="oidc-on" aria-current="page"' : '')
+                    . '>' . hsc($v['name']) . ' <span class="oidc-count">' . $v['count'] . '</span></a>';
+            }
+            echo '</nav>';
+        }
 
         // bulk tool
         if ($editable) {
             echo '<details class="oidc-card oidc-panel oidc-bulk"' . ($cols ? '' : ' open') . '><summary><b>' . hsc($this->getLang('bulk_title'))
                 . '</b><span class="oidc-muted">' . hsc($this->getLang('bulk_summary')) . '</span></summary>';
-            echo '<form method="post" action="' . $this->url(['tab' => 'access']) . '" class="oidc-form oidc-bulk-form">'
-                . $this->hidden('access_bulk', []);
+            echo '<form method="post" action="' . $this->url(['tab' => 'access', 'for' => $for]) . '" class="oidc-form oidc-bulk-form">'
+                . $this->hidden('access_bulk', ['for' => $for]);
             echo '<div class="oidc-field"><label for="oidc-bulk-users">' . hsc($this->getLang('bulk_users')) . '</label>'
                 . '<textarea id="oidc-bulk-users" name="users" rows="5" placeholder="alice&#10;bob, carol"></textarea>'
                 . '<small>' . hsc($this->getLang('bulk_users_hint')) . '</small></div>';
             echo '<div class="oidc-bulk-side"><div class="oidc-field"><label for="oidc-bulk-group">' . hsc($this->getLang('bulk_group')) . '</label>'
                 . '<select id="oidc-bulk-group" name="group" data-oidc-newgroup="oidc-bulk-new">';
+            $first = $viewGroups[0] ?? null;
             foreach ($cols as $g => $appNames) {
-                echo '<option value="' . hsc($g) . '">' . hsc($g . ($appNames ? ' — ' . implode(', ', $appNames) : '')) . '</option>';
+                echo '<option value="' . hsc($g) . '"' . ($g === $first ? ' selected' : '') . '>'
+                    . hsc($g . ($appNames ? ' — ' . implode(', ', $appNames) : '')) . '</option>';
             }
             echo '<option value="__new"' . ($cols ? '' : ' selected') . '>' . hsc($this->getLang('bulk_new_group')) . '</option></select>'
                 . '<input type="text" id="oidc-bulk-new" name="new_group" placeholder="' . hsc($prefix) . 'example"'
@@ -854,39 +875,53 @@ class admin_plugin_oidcprovider extends AdminPlugin
             echo '</form></details>';
         }
 
-        // filter
-        echo '<form method="get" action="' . DOKU_SCRIPT . '" class="oidc-filter">'
-            . '<input type="hidden" name="do" value="admin"><input type="hidden" name="page" value="oidcprovider">'
-            . '<input type="hidden" name="tab" value="access">'
-            . '<input type="search" name="q" value="' . hsc($q) . '" placeholder="' . hsc($this->getLang('access_search')) . '"'
-            . ' aria-label="' . hsc($this->getLang('access_search')) . '">'
-            . '<select name="scope" aria-label="' . hsc($this->getLang('access_scope')) . '">';
-        foreach (['all', 'with', 'without'] as $s) {
-            echo '<option value="' . $s . '"' . ($scope === $s ? ' selected' : '') . '>' . hsc($this->getLang('scope_' . $s)) . '</option>';
-        }
-        echo '</select><button type="submit" class="oidc-btn">' . hsc($this->getLang('access_filter')) . '</button>'
-            . '<span class="oidc-muted">' . sprintf(hsc($this->getLang('access_count')), $list['total']) . '</span></form>';
-
         if (!$cols) {
             echo '<div class="oidc-card oidc-empty"><p><b>' . hsc($this->getLang('access_no_groups')) . '</b></p><p class="oidc-muted">'
                 . sprintf(hsc($this->getLang('access_no_groups_hint')), hsc($prefix)) . '</p></div>';
             return;
         }
+
+        // filter
+        echo '<form method="get" action="' . DOKU_SCRIPT . '" class="oidc-filter">'
+            . '<input type="hidden" name="do" value="admin"><input type="hidden" name="page" value="oidcprovider">'
+            . '<input type="hidden" name="tab" value="access"><input type="hidden" name="for" value="' . hsc($for) . '">'
+            . '<input type="search" name="q" value="' . hsc($q) . '" placeholder="' . hsc($this->getLang('access_search')) . '"'
+            . ' aria-label="' . hsc($this->getLang('access_search')) . '">'
+            . '<select name="scope" aria-label="' . hsc($this->getLang('access_scope')) . '"' . ($q !== '' ? ' disabled' : '') . '>';
+        foreach (['with', 'all', 'without'] as $sc) {
+            echo '<option value="' . $sc . '"' . ($scope === $sc ? ' selected' : '') . '>' . hsc($this->getLang('scope_' . $sc)) . '</option>';
+        }
+        echo '</select><button type="submit" class="oidc-btn">' . hsc($this->getLang('access_filter')) . '</button>'
+            . '<span class="oidc-muted">' . sprintf(hsc($this->getLang('access_count')), $list['total'])
+            . ($q !== '' ? ' · ' . hsc($this->getLang('access_searching_all'))
+                . ' <a href="' . $this->url(['tab' => 'access', 'for' => $for]) . '">' . hsc($this->getLang('access_clear')) . '</a>' : '')
+            . '</span></form>';
+
         if (!$list['users']) {
-            echo '<div class="oidc-card oidc-empty"><p>' . hsc($this->getLang('access_none_found')) . '</p></div>';
+            echo '<div class="oidc-card oidc-empty"><p>' . hsc($this->getLang($scope === 'with' ? 'access_none_with' : 'access_none_found')) . '</p>'
+                . ($scope === 'with' ? '<p class="oidc-muted">' . hsc($this->getLang('access_none_with_hint')) . '</p>' : '') . '</div>';
             return;
         }
 
         // grid
-        echo '<form method="post" action="' . $this->url(['tab' => 'access']) . '" class="oidc-grid-form" data-oidc-grid>';
-        echo $this->hidden('access_save', ['q' => $q, 'scope' => $scope, 'p' => (string)$page]);
-        foreach (array_keys($cols) as $g) echo '<input type="hidden" name="cols[]" value="' . hsc($g) . '">';
-        echo '<div class="oidc-card oidc-gridwrap"><table class="oidc-table oidc-access"><thead><tr><th>'
-            . hsc($this->getLang('access_person')) . '</th>';
+        echo '<form method="post" action="' . $this->url(['tab' => 'access', 'for' => $for]) . '" class="oidc-grid-form" data-oidc-grid>';
+        echo $this->hidden('access_save', ['for' => $for, 'q' => $q, 'scope' => $keep['scope'], 'p' => (string)$page]);
+        foreach ($viewGroups as $g) echo '<input type="hidden" name="cols[]" value="' . hsc($g) . '">';
+        echo '<div class="oidc-card oidc-gridwrap"><table class="oidc-table oidc-access"><thead>';
+
+        // app names over their columns (when showing several apps)
+        if (count($view['heads']) > 1) {
+            echo '<tr class="oidc-approw"><th></th>';
+            foreach ($view['heads'] as $h) echo '<th colspan="' . $h['span'] . '">' . hsc($h['name']) . '</th>';
+            echo '</tr>';
+        }
+        echo '<tr><th>' . hsc($this->getLang('access_person')) . '</th>';
         $ci = 0;
-        foreach ($cols as $g => $appNames) {
-            echo '<th class="oidc-gcol"><span class="oidc-gname">' . hsc($g) . '</span>'
-                . '<small>' . ($appNames ? hsc(implode(', ', $appNames)) : '<em>' . hsc($this->getLang('access_unused')) . '</em>') . '</small>'
+        foreach ($view['cols'] as $g => $label) {
+            $used = $cols[$g] ? implode(', ', $cols[$g]) : $this->getLang('access_unused');
+            echo '<th class="oidc-gcol" title="' . hsc("$g — $used") . '"><span class="oidc-gname">'
+                . ($label === '' ? '<em>' . hsc($this->getLang('access_base')) . '</em>' : hsc($label)) . '</span>'
+                . '<small><code>' . hsc($g) . '</code></small>'
                 . ($editable ? '<button type="button" class="oidc-linkbtn" data-oidc-col="' . $ci . '">' . hsc($this->getLang('access_toggle')) . '</button>' : '')
                 . '</th>';
             $ci++;
@@ -898,7 +933,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
                 . '<b>' . hsc($info['name'] ?? (string)$user) . '</b><small>' . hsc((string)$user)
                 . (!empty($info['mail']) ? ' · ' . hsc($info['mail']) : '') . '</small></td>';
             $ci = 0;
-            foreach (array_keys($cols) as $g) {
+            foreach ($viewGroups as $g) {
                 $on = in_array($g, $groups, true);
                 echo '<td class="oidc-cell"><input type="checkbox" name="grant[' . hsc((string)$user) . '][' . hsc($g) . ']" value="1"'
                     . ($on ? ' checked' : '') . ($editable ? '' : ' disabled') . ' data-col="' . $ci . '"'
@@ -915,7 +950,44 @@ class admin_plugin_oidcprovider extends AdminPlugin
                 . '</span><button type="submit" class="oidc-btn oidc-btn-primary">' . hsc($this->getLang('access_save')) . '</button></div>';
         }
         echo '</form>';
-        $this->pager($page, $pages, ['tab' => 'access', 'q' => $q, 'scope' => $scope === 'all' ? '' : $scope]);
+        $this->pager($page, $pages, array_filter($keep, 'strlen'));
+    }
+
+    /**
+     * The views on the Access tab: one per app (its groups, with short labels), then "All".
+     *
+     * @return array<string,array{name:string,cols:array<string,string>,groups:?array,heads:array,count:int}>
+     */
+    protected function accessViews(array $apps, array $cols, AccessManager $am): array
+    {
+        $views = [];
+        $all = ['cols' => [], 'heads' => []];
+        $seen = [];
+        foreach ($apps as $id => $app) {
+            $groups = array_values(array_filter($app['allowed_groups'], [$am, 'isAppGroup']));
+            if (!$groups) continue;
+            $labels = $am->shortLabels($groups);
+            uksort($labels, static fn($a, $b) => [$labels[$a] !== '', $labels[$a]] <=> [$labels[$b] !== '', $labels[$b]]);
+            $views[(string)$id] = ['name' => $app['name'], 'cols' => $labels, 'groups' => array_keys($labels),
+                'heads' => [['name' => $app['name'], 'span' => count($labels)]], 'count' => $am->countWith(array_keys($labels))];
+
+            $mine = array_diff_key($labels, $seen);   // a group shared by two apps shows once, under the first
+            if ($mine) {
+                $all['cols'] += $mine;
+                $all['heads'][] = ['name' => $app['name'], 'span' => count($mine)];
+                $seen += $mine;
+            }
+        }
+        $other = array_diff_key($cols, $seen);
+        if ($other) {
+            foreach (array_keys($other) as $g) $all['cols'][$g] = $g;
+            $all['heads'][] = ['name' => $this->getLang('access_other'), 'span' => count($other)];
+        }
+        if (count($views) !== 1 || $other) {
+            $views['all'] = ['name' => $this->getLang('access_all_apps'), 'cols' => $all['cols'], 'groups' => null,
+                'heads' => $all['heads'], 'count' => $am->countWith(null)];
+        }
+        return $views;
     }
 
     // ══ Activity ══════════════════════════════════════════════════════════════

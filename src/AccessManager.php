@@ -73,7 +73,7 @@ class AccessManager
      * @param string $scope all | with (has any app group) | without
      * @return array{users: array<string,array>, total: int}
      */
-    public function listUsers(string $search, string $scope, int $page, int $perPage): array
+    public function listUsers(string $search, string $scope, int $page, int $perPage, ?array $groups = null): array
     {
         $all = [];
         if ($search === '') {
@@ -85,14 +85,75 @@ class AccessManager
             }
         }
         if ($scope === 'with' || $scope === 'without') {
-            $all = array_filter($all, function ($info) use ($scope) {
-                $has = (bool)array_filter((array)($info['grps'] ?? []), [$this, 'isAppGroup']);
-                return $scope === 'with' ? $has : !$has;
+            $all = array_filter($all, function ($info) use ($scope, $groups) {
+                return $this->hasAccess((array)($info['grps'] ?? []), $groups) === ($scope === 'with');
             });
         }
         uksort($all, 'strnatcasecmp');
         $total = count($all);
         return ['users' => array_slice($all, max(0, $page - 1) * $perPage, $perPage, true), 'total' => $total];
+    }
+
+    /**
+     * How many people are in any of these groups (any app group if null).
+     */
+    public function countWith(?array $groups = null): int
+    {
+        $n = 0;
+        foreach ($this->auth->retrieveUsers(0, 0) as $info) {
+            if ($this->hasAccess((array)($info['grps'] ?? []), $groups)) $n++;
+        }
+        return $n;
+    }
+
+    /**
+     * @param string[]      $userGroups
+     * @param string[]|null $groups the groups that count (null: any app group)
+     */
+    protected function hasAccess(array $userGroups, ?array $groups): bool
+    {
+        return $groups === null
+            ? (bool)array_filter($userGroups, [$this, 'isAppGroup'])
+            : (bool)array_intersect($userGroups, $groups);
+    }
+
+    /**
+     * Short column labels for one app's groups, dropping the part they all share:
+     * app_bookstack, app_bookstack_admin, app_bookstack_tns => '', 'admin', 'tns'.
+     * The group everyone else extends (app_bookstack) gets '' (shown as the app's base group).
+     *
+     * @param string[] $groups
+     * @return array<string,string> group => label ('' for the base group)
+     */
+    public function shortLabels(array $groups): array
+    {
+        $groups = array_values(array_unique($groups));
+        $out = [];
+        if (!$groups) return $out;
+
+        // a base group that all the others extend with "_something"
+        $base = null;
+        foreach ($groups as $b) {
+            $ok = true;
+            foreach ($groups as $g) {
+                if ($g !== $b && strpos($g, $b . '_') !== 0) { $ok = false; break; }
+            }
+            if ($ok) { $base = $b; break; }
+        }
+        if ($base !== null) {
+            $cut = strlen($base) + 1;
+        } else {
+            // longest common prefix, cut back to the last underscore
+            $p = $groups[0];
+            foreach ($groups as $g) {
+                while ($p !== '' && strpos($g, $p) !== 0) $p = substr($p, 0, -1);
+            }
+            $cut = strrpos($p, '_') === false ? 0 : strrpos($p, '_') + 1;
+        }
+        foreach ($groups as $g) {
+            $out[$g] = $g === $base ? '' : (substr($g, $cut) ?: $g);
+        }
+        return $out;
     }
 
     /**

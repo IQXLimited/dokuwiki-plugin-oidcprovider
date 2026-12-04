@@ -23,3 +23,6 @@ $lang['rate_limit'] = 'Requests per minute allowed from one IP address to each s
 $lang['picture_url'] = 'Profile picture sent to apps (the <code>picture</code> claim). Placeholders: '
     . '<code>{email_sha256}</code>, <code>{email_md5}</code> (of the person\'s email address), <code>{user}</code>. '
     . 'The default uses Gravatar, like many wiki templates do. Leave empty to send no picture.';
+$lang['signin_delay'] = 'Seconds to show a short "Signing you in to …" page before returning to the app, so people see '
+    . 'something happen. 0 sends them straight back. Not shown right after the approval screen, or for silent sign-ins.';
+$lang['consent_remember_default'] = 'On the approval screen, tick "Don\'t ask again" by default.';

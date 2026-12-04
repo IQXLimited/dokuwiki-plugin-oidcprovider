@@ -31,7 +31,7 @@ class Page
      * @param string $title   plain text
      * @param string $message HTML (already escaped)
      */
-    public static function show(int $status, string $title, string $message, string $linkText = ''): void
+    public static function show(int $status, string $title, string $message, string $linkText = '', string $head = ''): void
     {
         global $conf;
         http_response_code($status);
@@ -49,6 +49,7 @@ class Page
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>$title — $site</title>
+$head
 <style>
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; color: #222;
          margin: 0; padding: 16px; }
@@ -68,6 +69,13 @@ class Page
   p.actions button.primary { background: #2b73b7; border-color: #2b73b7; color: #fff; font-weight: 600; }
   p.who { color: #666; font-size: .88em; margin: 0; display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
   p.who img { border-radius: 50%; }
+  .signing { text-align: center; padding: .5em 0; }
+  .signing img { border-radius: 50%; display: block; margin: 0 auto .8em; }
+  .signing p.who { justify-content: center; }
+  .spinner { width: 28px; height: 28px; margin: 0 auto 1em; border: 3px solid #d8e4f0; border-top-color: #2b73b7;
+             border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
   @media (prefers-color-scheme: dark) {
     body { background: #1b1b1b; color: #ddd; } main { background: #262626; border-color: #3a3a3a; }
     .site { color: #999; } a { color: #7ab3ea; }

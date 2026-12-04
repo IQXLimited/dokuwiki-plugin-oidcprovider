@@ -314,6 +314,11 @@ $lang['consent_deny']           = 'Cancel';
 $lang['consent_signed_in_as']   = 'Signed in to %2$s as %1$s.';
 $lang['consent_not_you']        = 'Not you?';
 
+// ── signing-in screen ──
+$lang['signing_in_title']       = 'Signing in to %s';
+$lang['signing_in_as']          = 'Signing you in as %1$s with your %2$s account…';
+$lang['signing_continue']       = 'Continue';
+
 // ── for script.js ──
 $lang['js']['copied']           = 'Copied';
 $lang['js']['unsaved']          = 'You have unsaved access changes.';

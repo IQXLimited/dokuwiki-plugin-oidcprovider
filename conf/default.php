@@ -30,3 +30,9 @@ $conf['rate_limit'] = 60;
 // Profile picture sent to apps (claim "picture", with the profile scope). Placeholders:
 // {email_sha256}, {email_md5} (of the lower-cased email address), {user}. Empty = no picture.
 $conf['picture_url'] = 'https://www.gravatar.com/avatar/{email_sha256}?s=256&d=mp';
+
+// Seconds to show a "Signing you in to <app>…" page before returning to the app (0 = go straight back).
+$conf['signin_delay'] = 1;
+
+// Whether "Don't ask again" starts ticked on the approval screen.
+$conf['consent_remember_default'] = 0;

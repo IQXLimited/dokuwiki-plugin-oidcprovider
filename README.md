@@ -65,6 +65,11 @@ Register each app under **Admin → Single Sign-On → Add app**:
   (`consents.json`, keyed by subject ID); they are asked again if the app later wants more scopes, or
   after an admin presses *Ask everyone again* on the app page. *Cancel* returns `error=access_denied`
   to the app; `prompt=consent` forces the screen and `prompt=none` returns `consent_required`.
+  Whether "don't ask again" starts ticked is the setting `consent_remember_default` (off).
+
+Without an approval screen, people see a short "Signing you in to <app>…" page (setting
+`signin_delay`, default 1 second, 0 = straight back) so a sign-in doesn't look like a sudden jump.
+It is skipped right after the approval screen and for silent sign-ins (`prompt=none`).
 - **Groups sent to the app** — by default only groups starting with `app_` (setting
   `groups_claim_prefix`), so apps don't learn internal group names; or all, or none.
 

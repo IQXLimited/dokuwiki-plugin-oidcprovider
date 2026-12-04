@@ -186,11 +186,43 @@ class Authorize
         ], self::CODE_TTL);
         $this->h->audit('signin', $this->who($user, $client, ''));
 
-        $this->redirectTo($redirect, array_filter([
+        $query = array_filter([
             'code'  => $code,
             'state' => $state,
             'iss'   => $this->h->getIssuer(),
-        ], static fn($v) => $v !== null));
+        ], static fn($v) => $v !== null);
+
+        // a brief "Signing you in…" page, unless switched off, the person just pressed Allow,
+        // or the app asked for a silent sign-in (prompt=none must answer with a plain redirect)
+        $delay = (int)$this->h->getConf('signin_delay');
+        if ($delay > 0 && $decision === null && !in_array('none', $prompt, true)) {
+            $this->signingIn($this->withQuery($redirect, $query), $client, $user, $info, $delay);
+        }
+        $this->redirectTo($redirect, $query);
+    }
+
+    /**
+     * "Signing you in to <app>…" for a moment, then on to the app (meta refresh, works without JS).
+     */
+    protected function signingIn(string $url, array $client, string $user, array $info, int $delay): void
+    {
+        global $conf;
+        $L = fn(string $k) => $this->h->getLang($k);
+        $pic = $this->h->getPictureUrl($user, $info);
+        $html = '<div class="signing">'
+            . ($pic !== null ? '<img src="' . hsc($pic) . '" alt="" width="56" height="56" referrerpolicy="no-referrer">' : '')
+            . '<div class="spinner" aria-hidden="true"></div>'
+            . '<p>' . sprintf(hsc($L('signing_in_as')), '<b>' . hsc($info['name'] ?? $user) . '</b>', hsc($conf['title'] ?? '')) . '</p>'
+            . '<p class="who"><a href="' . hsc($url) . '">' . hsc($L('signing_continue')) . '</a> · '
+            . '<a href="' . hsc($this->h->getEndpoint('logout')) . '">' . hsc($L('consent_not_you')) . '</a></p></div>';
+        session_write_close();
+        Page::show(200, sprintf($L('signing_in_title'), $client['name']), $html, '',
+            '<meta http-equiv="refresh" content="' . $delay . ';url=' . hsc($url) . '">');
+    }
+
+    protected function withQuery(string $url, array $query): string
+    {
+        return $url . (strpos($url, '?') === false ? '?' : '&') . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
     }
 
     /**
@@ -231,7 +263,8 @@ class Authorize
             . '<ul class="scopes">' . implode('', $items) . '</ul>'
             . '<form method="post" action="' . hsc($this->h->getEndpoint('authorize')) . '">'
             . '<input type="hidden" name="consent" value="' . hsc($id) . '">'
-            . '<label class="remember"><input type="checkbox" name="remember" value="1" checked> '
+            . '<label class="remember"><input type="checkbox" name="remember" value="1"'
+            . ($this->h->getConf('consent_remember_default') ? ' checked' : '') . '> '
             . sprintf(hsc($L('consent_remember')), hsc($client['name'])) . '</label>'
             . '<p class="actions"><button type="submit" name="decision" value="allow" class="primary">' . hsc($L('consent_allow'))
             . '</button><button type="submit" name="decision" value="deny">' . hsc($L('consent_deny')) . '</button></p></form>'
@@ -289,7 +322,7 @@ class Authorize
      */
     protected function redirectTo(string $url, array $query): void
     {
-        if ($query) $url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        if ($query) $url = $this->withQuery($url, $query);
         session_write_close();
         Page::securityHeaders();
         header('Location: ' . $url, true, 302);

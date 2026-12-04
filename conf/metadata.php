@@ -13,3 +13,5 @@ $meta['redis_prefix']   = ['string', '_pattern' => '/^[A-Za-z0-9:_-]{1,40}$/'];
 $meta['groups_claim_prefix'] = ['string', '_pattern' => '/^[A-Za-z0-9_.-]*$/'];
 $meta['rate_limit'] = ['numeric', '_min' => 0];
 $meta['picture_url'] = ['string'];
+$meta['signin_delay'] = ['numeric', '_min' => 0, '_max' => 10];
+$meta['consent_remember_default'] = ['onoff'];

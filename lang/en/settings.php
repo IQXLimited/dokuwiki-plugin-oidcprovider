@@ -14,3 +14,6 @@ $lang['redis_port']     = 'Redis port.';
 $lang['redis_password'] = 'Redis password (leave empty if none).';
 $lang['redis_db']       = 'Redis database number.';
 $lang['redis_prefix']   = 'Prefix for all Redis keys used by this plugin.';
+$lang['groups_claim_prefix'] = 'Group prefix for the <code>groups</code> claim: by default apps only learn the user\'s '
+    . 'groups starting with this (e.g. <code>app_</code>), so internal group names stay private. Each app can be set to '
+    . 'receive all groups or none instead.';

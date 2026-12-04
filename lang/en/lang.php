@@ -5,7 +5,7 @@
 
 $lang['menu']  = 'Single Sign-On (OpenID Connect)';
 $lang['intro'] = 'This wiki acts as an OpenID Connect provider: other apps can let people sign in with their wiki account. '
-    . 'The checks below must all be green before connecting an app.';
+    . 'The checks below must all be green before connecting an app. Who may sign in to an app is decided by wiki groups.';
 
 // status panel
 $lang['status']            = 'Status';
@@ -53,4 +53,87 @@ $lang['rewrite_intro']     = 'The provider needs one rewrite rule so its address
     . 'parent folder\'s .htaccess are ignored for the wiki. OpenLiteSpeed needs a restart after changes. The first line blocks '
     . 'direct access to the plugin\'s libraries.';
 
-$lang['err_action']        = 'Action failed: %s';
+$lang['issuer_apps']       = 'Connected apps: %s.';
+
+// apps
+$lang['apps']              = 'Apps';
+$lang['apps_none']         = 'No apps registered yet.';
+$lang['app_add']           = 'Add app';
+$lang['app_details']       = 'App details';
+$lang['app_edit']          = 'Settings';
+$lang['app_create']        = 'Create app';
+$lang['app_save']          = 'Save';
+$lang['app_manage']        = 'Manage';
+$lang['app_unknown']       = 'There is no app with that ID.';
+$lang['back']              = 'Single Sign-On overview';
+$lang['who']               = 'Who can sign in';
+$lang['who_groups']        = 'Groups:';
+$lang['who_users']         = 'Users:';
+$lang['who_nobody']        = 'Nobody';
+$lang['state']             = 'State';
+$lang['enabled']           = 'Enabled';
+$lang['disabled']          = 'Disabled';
+
+$lang['f_name']            = 'Name';
+$lang['f_type']            = 'Type';
+$lang['type_confidential']       = 'Web app';
+$lang['type_confidential_hint']  = 'runs on a server that can keep a secret (most web apps, BookStack, Cloudflare Access).';
+$lang['type_confidential_short'] = 'Web app';
+$lang['type_public']             = 'Desktop or mobile app';
+$lang['type_public_hint']        = 'runs on the user\'s device, so it can\'t keep a secret; signs in with PKCE only.';
+$lang['type_public_short']       = 'Desktop/mobile';
+$lang['f_redirects']       = 'Redirect URIs';
+$lang['f_redirects_hint']  = 'One per line, matched exactly (including any trailing slash). https:// only; http:// is allowed for '
+    . 'localhost, 127.0.0.1 and [::1]. Desktop/mobile apps may use a reverse-domain scheme (com.example.app:/callback), and their '
+    . 'http://127.0.0.1/... URIs match any port.';
+$lang['f_groups']          = 'Allowed groups';
+$lang['f_groups_hint']     = 'Members of any of these wiki groups can sign in. Convention: one group per app, e.g. app_clipsync. '
+    . 'Add or remove people in the User Manager.';
+$lang['f_groups_existing'] = 'Groups in use:';
+$lang['f_users']           = 'Extra users';
+$lang['f_users_hint']      = 'Usernames allowed in addition to the groups, for one-off exceptions. Wiki admins are not let in '
+    . 'automatically.';
+$lang['f_claim']           = 'Groups sent to the app';
+$lang['claim_prefix']      = 'Only groups starting with "%s" (recommended)';
+$lang['claim_all']         = 'All of the user\'s groups';
+$lang['claim_none']        = 'None';
+
+$lang['settings_box']       = 'Settings for the app';
+$lang['settings_box_intro'] = 'Give these to whoever configures the app. Apps should read the endpoints from the discovery URL.';
+$lang['client_secret']      = 'Client secret';
+$lang['secret_once']        = 'Copy the client secret now — it is not stored and won\'t be shown again. If it is lost, issue a new one.';
+$lang['secret_hidden']      = '(shown once when issued — use "New secret" below if it was lost)';
+$lang['secret_none']        = 'none (desktop/mobile app, signs in with PKCE)';
+$lang['secret_new']         = 'New secret';
+$lang['secret_confirm']     = 'Yes, replace the secret — the current one stops working immediately';
+$lang['secret_created']     = 'Current secret issued %s.';
+$lang['secret_regenerated'] = 'New client secret issued. Update the app with it.';
+$lang['app_enable']         = 'Enable';
+$lang['app_disable']        = 'Disable';
+$lang['app_enable_hint']    = 'Let people sign in to this app again.';
+$lang['app_disable_hint']   = 'Stop all sign-ins to this app, keeping its settings.';
+$lang['app_is_disabled']    = 'This app is disabled: nobody can sign in to it.';
+$lang['app_delete']         = 'Delete app';
+$lang['delete_confirm']     = 'Yes, delete this app — it can\'t be undone, and the app will stop working';
+
+$lang['app_created']        = 'App "%s" created.';
+$lang['app_saved']          = 'App "%s" saved.';
+$lang['app_enabled']        = 'App enabled.';
+$lang['app_disabled']       = 'App disabled.';
+$lang['app_deleted']        = 'App "%s" deleted.';
+$lang['confirm_needed']     = 'Tick the confirmation box first.';
+
+$lang['warn_nobody']        = 'Nobody can sign in to this app yet: add an allowed group or user.';
+$lang['warn_empty_group']   = 'Nobody is in the group "%s" yet — add people to it in the User Manager.';
+$lang['warn_no_user']       = 'There is no wiki user "%s".';
+
+$lang['err_name']           = 'Give the app a name (up to 80 characters).';
+$lang['err_name_taken']     = 'There already is an app called "%s".';
+$lang['err_redirect_none']  = 'Add at least one redirect URI.';
+$lang['redirect_invalid']   = '%s is not a valid redirect URI.';
+$lang['redirect_fragment']  = '%s: redirect URIs can\'t contain a # fragment.';
+$lang['redirect_http']      = '%s: use https:// (plain http:// is only allowed for localhost, 127.0.0.1 and [::1]).';
+$lang['redirect_scheme']    = '%s: only https:// URIs are allowed for web apps (desktop/mobile apps may also use a '
+    . 'reverse-domain scheme such as com.example.app:/callback).';
+
+$lang['err_action']         = 'Action failed: %s';

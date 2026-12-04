@@ -1,0 +1,37 @@
+/* oidcprovider admin page */
+.plugin_oidcprovider .oidc-state { font-weight: bold; }
+.plugin_oidcprovider .oidc-ok    { color: #1e7e34; }
+.plugin_oidcprovider .oidc-warn  { color: #9a6700; }
+.plugin_oidcprovider .oidc-fail  { color: #b31d28; }
+.plugin_oidcprovider .oidc-reveal {
+    border: 2px solid #9a6700;
+    background: #fff8e1;
+    color: #333;
+    padding: 0.5em 1em;
+    margin: 1em 0;
+}
+.plugin_oidcprovider .oidc-reveal input,
+.plugin_oidcprovider .oidc-reveal input[readonly] {
+    font-family: monospace;
+    font-size: 110%;
+    width: 100%;
+    max-width: 40em;
+    color: #000 !important;
+    background: #fff !important;
+    opacity: 1;
+    border: 1px solid #9a6700;
+    padding: 0.3em;
+}
+.plugin_oidcprovider .oidc-form fieldset { border: 1px solid __border__; padding: 0.5em 1em; margin: 0 0 1em; text-align: left; }
+.plugin_oidcprovider .oidc-form fieldset legend { font-weight: bold; padding: 0 0.3em; }
+.plugin_oidcprovider .oidc-radio { display: block; margin: 0.3em 0; }
+.plugin_oidcprovider .oidc-manage form {
+    display: block;
+    margin: 0 0 0.8em;
+    padding: 0 0 0.8em;
+    border-bottom: 1px solid __border__;
+}
+.plugin_oidcprovider .oidc-manage form:last-child { border-bottom: 0; }
+.plugin_oidcprovider .oidc-manage label { display: block; margin: 0 0 0.3em; }
+.plugin_oidcprovider details { margin: 1em 0; }
+.plugin_oidcprovider details summary { cursor: pointer; }

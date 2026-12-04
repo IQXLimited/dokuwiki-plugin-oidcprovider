@@ -19,3 +19,7 @@ $conf['redis_port']     = 6379;
 $conf['redis_password'] = '';
 $conf['redis_db']       = 0;
 $conf['redis_prefix']   = 'oidcprovider:';
+
+// Groups whose name starts with this are sent to apps in the "groups" claim (per app you can
+// instead send all groups or none). Keeps internal group names private by default.
+$conf['groups_claim_prefix'] = 'app_';

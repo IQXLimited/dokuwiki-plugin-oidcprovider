@@ -1,11 +1,12 @@
 <?php
 
 use dokuwiki\Extension\Plugin;
+use dokuwiki\plugin\oidcprovider\src\ClientStore;
 
 /**
  * OpenID Connect Provider — shared helper
  *
- * Data folder, issuer (and its lock), signing keys and the JWKS, Redis status,
+ * Data folder, issuer (and its lock), registered apps, signing keys and the JWKS, Redis status,
  * and the rewrite-rule snippets shown on the admin page.
  *
  * @license GPL 2 (https://www.gnu.org/licenses/gpl-2.0.html)
@@ -183,6 +184,51 @@ class helper_plugin_oidcprovider extends Plugin
     public function getEndpoint(string $route): string
     {
         return $this->getIssuer() . '/' . ltrim($route, '/');
+    }
+
+    // ── apps ──────────────────────────────────────────────────────────────────
+
+    /** @var ClientStore|null */
+    protected $clientStore;
+
+    /**
+     * The registered apps. Throws if there is no usable data folder.
+     */
+    public function getClientStore(): ClientStore
+    {
+        if ($this->clientStore === null) {
+            $dir = $this->getDataDir();
+            if ($dir === null) throw new \RuntimeException('No usable data folder');
+            $this->clientStore = new ClientStore($dir, [$this, 'writePrivateFile']);
+        }
+        return $this->clientStore;
+    }
+
+    /**
+     * Groups that currently have members, if the auth backend can list them. Null if it can't.
+     *
+     * @return string[]|null
+     */
+    public function getWikiGroups(): ?array
+    {
+        /** @var \dokuwiki\Extension\AuthPlugin|null $auth */
+        global $auth;
+        if (!$auth || !$auth->canDo('getGroups')) return null;
+        try {
+            $groups = array_map('strval', (array)$auth->retrieveGroups());
+        } catch (\Throwable $e) {
+            return null;
+        }
+        sort($groups);
+        return array_values(array_unique($groups));
+    }
+
+    /**
+     * Prefix that selects which groups are sent to apps in the "groups" claim (default app_).
+     */
+    public function getGroupsClaimPrefix(): string
+    {
+        return (string)$this->getConf('groups_claim_prefix');
     }
 
     // ── signing keys ──────────────────────────────────────────────────────────

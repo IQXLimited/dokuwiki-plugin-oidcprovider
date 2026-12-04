@@ -4,8 +4,8 @@ Turns DokuWiki into an **OpenID Connect identity provider**, so other apps can o
 "Sign in with your wiki account". Your wiki stays the one place where users and
 groups are managed; which apps someone may sign in to is controlled by their wiki groups.
 
-> **Status: in development.** Phase 1 (status page, signing keys, discovery and JWKS) is done.
-> Sign-in itself (authorize, token, userinfo) is not available yet — do not connect apps.
+> **Status: in development.** Done: status page, signing keys, discovery and JWKS, registering apps.
+> Sign-in itself (authorize, token, userinfo) is not available yet — apps can be registered but not used.
 
 - Works with any DokuWiki auth backend that provides groups (`authplain`, `authpdo`, `authldap`, `authad`, ...).
 - Sign-in always happens on the wiki's own login page.
@@ -28,6 +28,28 @@ groups are managed; which apps someone may sign in to is controlled by their wik
 3. Add the rewrite rule (below), then press **Generate signing key**.
 4. Optionally configure Redis under **Admin → Configuration Settings → oidcprovider**.
 5. When every check on the status panel is green, the provider is ready.
+
+## Apps and who can sign in
+
+Register each app under **Admin → Single Sign-On → Add app**:
+
+- **Type** — *Web app* (has a server that keeps a client secret) or *Desktop or mobile app*
+  (no secret; PKCE only).
+- **Redirect URIs** — matched exactly. `https://` only, plus `http://` on `localhost`, `127.0.0.1`
+  and `[::1]` for development. Desktop/mobile apps may use a reverse-domain scheme
+  (`com.example.app:/callback`), and their `http://127.0.0.1/...` URIs match any port (RFC 8252).
+- **Allowed groups** — members of any of these wiki groups can sign in. Suggested convention: one group
+  per app (`app_clipsync`, `app_bookstack`), managed in the User Manager. **Extra users** allow one-off
+  exceptions. No groups and no users means nobody; wiki admins are not let in automatically.
+- **Groups sent to the app** — by default only groups starting with `app_` (setting
+  `groups_claim_prefix`), so apps don't learn internal group names; or all, or none.
+
+On saving, the app page shows the **client ID** and a block of settings to hand to the app's
+developer. A web app's **client secret is shown once** — only a hash is stored. If it's lost, issue
+a new one from the app page (the old one stops working immediately). Apps can be disabled without
+losing their settings.
+
+Registered apps live in `clients.json` in the data folder.
 
 ## The issuer address
 

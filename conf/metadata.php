@@ -10,3 +10,4 @@ $meta['redis_port']     = ['numeric', '_min' => 1, '_max' => 65535];
 $meta['redis_password'] = ['password', '_code' => 'base64'];
 $meta['redis_db']       = ['numeric', '_min' => 0];
 $meta['redis_prefix']   = ['string', '_pattern' => '/^[A-Za-z0-9:_-]{1,40}$/'];
+$meta['groups_claim_prefix'] = ['string', '_pattern' => '/^[A-Za-z0-9_.-]*$/'];

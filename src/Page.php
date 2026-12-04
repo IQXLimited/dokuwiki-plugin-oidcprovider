@@ -1,0 +1,76 @@
+<?php
+
+namespace dokuwiki\plugin\oidcprovider\src;
+
+/**
+ * Minimal stand-alone HTML pages shown by the browser-facing endpoints (errors, "no access").
+ *
+ * Deliberately not rendered through the wiki template: these pages must never be framed, cached
+ * or depend on anything that could fail half-way through a sign-in.
+ *
+ * @license GPL 2 (https://www.gnu.org/licenses/gpl-2.0.html)
+ */
+class Page
+{
+    /**
+     * Headers for every browser-facing provider response.
+     */
+    public static function securityHeaders(): void
+    {
+        header('X-Frame-Options: DENY');
+        header("Content-Security-Policy: frame-ancestors 'none'");
+        header('Cache-Control: no-store');
+        header('Pragma: no-cache');
+        header('Referrer-Policy: no-referrer');
+        header('X-Content-Type-Options: nosniff');
+    }
+
+    /**
+     * Send a page and stop.
+     *
+     * @param string $title   plain text
+     * @param string $message HTML (already escaped)
+     */
+    public static function show(int $status, string $title, string $message, string $linkText = ''): void
+    {
+        global $conf;
+        http_response_code($status);
+        self::securityHeaders();
+        header('Content-Type: text/html; charset=utf-8');
+        $site = hsc($conf['title'] ?? 'Wiki');
+        $home = hsc(DOKU_URL);
+        $link = $linkText !== '' ? '<p><a href="' . $home . '">' . hsc($linkText) . '</a></p>' : '';
+        $title = hsc($title);
+        echo <<<HTML
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>$title — $site</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f5f5f5; color: #222;
+         margin: 0; padding: 16px; }
+  main { max-width: 34em; margin: 10vh auto; background: #fff; border: 1px solid #ddd; border-radius: 6px;
+         padding: 1.5em 2em; }
+  h1 { font-size: 1.3em; margin: 0 0 0.8em; }
+  .site { color: #666; font-size: 0.9em; margin: 0 0 1.2em; }
+  a { color: #2b73b7; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1b1b1b; color: #ddd; } main { background: #262626; border-color: #3a3a3a; }
+    .site { color: #999; } a { color: #7ab3ea; }
+  }
+</style>
+</head>
+<body><main>
+<p class="site">$site</p>
+<h1>$title</h1>
+$message
+$link
+</main></body>
+</html>
+HTML;
+        exit;
+    }
+}

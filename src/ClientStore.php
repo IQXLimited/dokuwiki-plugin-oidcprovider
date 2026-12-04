@@ -5,9 +5,7 @@ namespace dokuwiki\plugin\oidcprovider\src;
 /**
  * Registered apps ("clients"), kept in clients.json in the plugin's data folder.
  *
- * Writes are serialised with an exclusive lock on a side file and replace the JSON atomically
- * (temp file + rename), so readers never see a half-written file and concurrent admin saves
- * can't lose each other's changes.
+ * Stored with JsonFile: locked, atomic updates.
  *
  * Client secrets are random 256-bit values and only their SHA-256 hash is stored. A slow password
  * hash adds nothing for a secret with that much entropy; comparisons use hash_equals().
@@ -16,16 +14,12 @@ namespace dokuwiki\plugin\oidcprovider\src;
  */
 class ClientStore
 {
-    /** @var string */
-    protected $file;
-
-    /** @var callable(string,string):bool writes a file privately and atomically */
-    protected $writer;
+    /** @var JsonFile */
+    protected $json;
 
     public function __construct(string $dataDir, callable $writer)
     {
-        $this->file = rtrim($dataDir, '/') . '/clients.json';
-        $this->writer = $writer;
+        $this->json = new JsonFile(rtrim($dataDir, '/') . '/clients.json', $writer);
     }
 
     /**
@@ -175,31 +169,28 @@ class ClientStore
      */
     protected function read(): array
     {
-        if (!is_file($this->file)) return [];
-        $data = json_decode((string)file_get_contents($this->file), true);
-        if (!is_array($data) || !isset($data['clients']) || !is_array($data['clients'])) {
-            throw new \RuntimeException('clients.json is unreadable');
-        }
-        return $data['clients'];
+        $data = $this->json->read();
+        return $data === [] ? [] : $this->readFrom($data);
     }
 
     /**
-     * Locked read-modify-write.
+     * Locked read-modify-write of the app list.
      *
      * @param callable(array):array $change
      */
     protected function modify(callable $change): void
     {
-        $lock = fopen($this->file . '.lock', 'c');
-        if ($lock === false || !flock($lock, LOCK_EX)) throw new \RuntimeException('Could not lock clients.json');
-        try {
-            $clients = $change($this->read());
-            $json = json_encode(['version' => 1, 'clients' => $clients],
-                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            if (!($this->writer)($this->file, $json)) throw new \RuntimeException('Could not write clients.json');
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
+        $this->json->modify(function (array $data) use ($change) {
+            $clients = $data === [] ? [] : $this->readFrom($data);
+            return ['version' => 1, 'clients' => $change($clients)];
+        });
+    }
+
+    protected function readFrom(array $data): array
+    {
+        if (!isset($data['clients']) || !is_array($data['clients'])) {
+            throw new \RuntimeException('clients.json is unreadable');
         }
+        return $data['clients'];
     }
 }

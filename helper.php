@@ -1,7 +1,9 @@
 <?php
 
 use dokuwiki\Extension\Plugin;
+use dokuwiki\plugin\oidcprovider\src\AuditLog;
 use dokuwiki\plugin\oidcprovider\src\ClientStore;
+use dokuwiki\plugin\oidcprovider\src\ShortStore;
 
 /**
  * OpenID Connect Provider — shared helper
@@ -202,6 +204,58 @@ class helper_plugin_oidcprovider extends Plugin
             $this->clientStore = new ClientStore($dir, [$this, 'writePrivateFile']);
         }
         return $this->clientStore;
+    }
+
+    // ── short-lived data, audit log ───────────────────────────────────────────
+
+    /** @var ShortStore|null */
+    protected $shortStore;
+
+    /**
+     * Store for pending sign-ins, codes and tokens: Redis if configured, else files.
+     */
+    public function getShortStore(): ShortStore
+    {
+        if ($this->shortStore === null) {
+            $dir = $this->getDataDir();
+            if ($dir === null) throw new \RuntimeException('No usable data folder');
+            $redis = trim((string)$this->getConf('redis_host')) === '' ? null : $this->connectRedis();
+            $this->shortStore = new ShortStore($redis, (string)$this->getConf('redis_prefix'), $dir, $this->getRecordKey());
+        }
+        return $this->shortStore;
+    }
+
+    /**
+     * Secret for signing short-lived records; created on first use.
+     */
+    protected function getRecordKey(): string
+    {
+        $file = $this->getDataDir() . '/record.key';
+        $key = is_file($file) ? trim((string)file_get_contents($file)) : '';
+        if (strlen($key) < 40) {
+            $key = base64_encode(random_bytes(32));
+            if (!$this->writePrivateFile($file, $key)) throw new \RuntimeException('Cannot write record.key');
+        }
+        return $key;
+    }
+
+    public function getAuditLog(): AuditLog
+    {
+        $dir = $this->getDataDir();
+        if ($dir === null) throw new \RuntimeException('No usable data folder');
+        return new AuditLog($dir);
+    }
+
+    /**
+     * Log a sign-in event; never lets a logging problem break a sign-in.
+     */
+    public function audit(string $event, array $fields): void
+    {
+        try {
+            $this->getAuditLog()->add($event, $fields + ['ip' => clientIP(true)]);
+        } catch (\Throwable $e) {
+            \dokuwiki\Logger::error('oidcprovider: audit log: ' . $e->getMessage());
+        }
     }
 
     /**

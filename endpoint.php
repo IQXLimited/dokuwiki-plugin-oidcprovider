@@ -80,6 +80,10 @@ try {
         case 'jwks':
             oidcprovider_json(200, $OIDC->getJwks(), true);
 
+        case 'authorize':
+            (new \dokuwiki\plugin\oidcprovider\src\Authorize($OIDC))->handle($INPUT);
+            exit;
+
         default:
             oidcprovider_json(404, ['error' => 'not_found']);
     }

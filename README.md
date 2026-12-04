@@ -4,8 +4,9 @@ Turns DokuWiki into an **OpenID Connect identity provider**, so other apps can o
 "Sign in with your wiki account". Your wiki stays the one place where users and
 groups are managed; which apps someone may sign in to is controlled by their wiki groups.
 
-> **Status: in development.** Done: status page, signing keys, discovery and JWKS, registering apps.
-> Sign-in itself (authorize, token, userinfo) is not available yet — apps can be registered but not used.
+> **Status: in development.** Done: status page, signing keys, discovery and JWKS, registering apps,
+> the authorization endpoint with the wiki-login hand-off. Not yet: token, userinfo and revocation
+> endpoints — apps can't complete a sign-in yet.
 
 - Works with any DokuWiki auth backend that provides groups (`authplain`, `authpdo`, `authldap`, `authad`, ...).
 - Sign-in always happens on the wiki's own login page.
@@ -50,6 +51,20 @@ a new one from the app page (the old one stops working immediately). Apps can be
 losing their settings.
 
 Registered apps live in `clients.json` in the data folder.
+
+## Signing in
+
+An app sends the browser to `<issuer>/authorize`. If the person isn't signed in to the wiki, they
+are sent to the wiki's normal login page (which says which app they're signing in to) and back to
+the app afterwards. People who aren't allowed to use the app see a "no access" page on the wiki;
+the app never hears from them. Problems with the request itself (unknown app, unregistered
+redirect URI) are shown on the wiki and never sent anywhere.
+
+Supported: `response_type=code` with PKCE `S256` (required for every app), `prompt=none` and
+`prompt=login`, `state`, `nonce`, and the `iss` response parameter (RFC 9207). Not supported:
+request objects, implicit/hybrid flows, `response_mode` other than `query`.
+
+The admin page lists recent sign-ins and refusals (`audit.log` in the data folder, rotated at 1 MB).
 
 ## The issuer address
 

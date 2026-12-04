@@ -136,4 +136,34 @@ $lang['redirect_http']      = '%s: use https:// (plain http:// is only allowed f
 $lang['redirect_scheme']    = '%s: only https:// URIs are allowed for web apps (desktop/mobile apps may also use a '
     . 'reverse-domain scheme such as com.example.app:/callback).';
 
-$lang['err_action']         = 'Action failed: %s';
+
+// sign-in (authorization endpoint)
+$lang['login_for_app']          = 'Sign in to continue to <b>%s</b>.';
+$lang['authz_back_to_wiki']     = 'Go to the wiki';
+$lang['authz_bad_request_title'] = 'Sign-in request not valid';
+$lang['authz_unknown_client']   = 'The app that sent you here isn\'t registered with this wiki. Please let the app\'s owner know.';
+$lang['authz_bad_redirect']     = 'The app that sent you here asked to return to an address that isn\'t registered for it, '
+    . 'so the sign-in was stopped. Please let the app\'s owner know.';
+$lang['authz_disabled_title']   = 'App disabled';
+$lang['authz_disabled']         = 'Signing in to %s is currently switched off.';
+$lang['authz_expired_title']    = 'Sign-in expired';
+$lang['authz_expired']          = 'This sign-in took too long or was already used. Go back to the app and start again.';
+$lang['authz_denied_title']     = 'No access';
+$lang['authz_denied']           = 'You don\'t have access to %s with the wiki account %s. If you think you should, '
+    . 'ask a wiki administrator.';
+$lang['authz_no_user']          = 'Your wiki account could not be found.';
+
+// audit log
+$lang['audit']                  = 'Recent sign-ins';
+$lang['audit_none']             = 'No sign-ins yet.';
+$lang['audit_time']             = 'Time';
+$lang['audit_event']            = 'Result';
+$lang['audit_user']             = 'User';
+$lang['audit_app']              = 'App';
+$lang['audit_ip']               = 'IP';
+$lang['audit_detail']           = 'Detail';
+$lang['ev_signin']              = 'Signed in';
+$lang['ev_denied']              = 'Refused';
+$lang['ev_error']               = 'Error';
+
+$lang['err_action']             = 'Action failed: %s';

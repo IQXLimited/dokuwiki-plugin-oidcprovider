@@ -1,0 +1,228 @@
+<?php
+
+namespace dokuwiki\plugin\oidcprovider\src;
+
+use dokuwiki\Input\Input;
+
+/**
+ * The authorization endpoint: <issuer>/authorize
+ *
+ * 1. Validate the app and its redirect URI. Until both are trusted, problems are shown on an error
+ *    page here — never sent to the redirect URI (that would be an open redirect).
+ * 2. Validate the rest of the request; problems go back to the app as error=… on its redirect URI.
+ * 3. Not signed in to the wiki: park the request (10 minutes), remember its ID in the wiki session
+ *    and send the browser to the wiki's own login page. After login, the plugin's DOKUWIKI_STARTED
+ *    hook sends the browser back here with ?resume=<id>.
+ * 4. Signed in: check the user may use this app (wiki groups). No → "no access" page.
+ *    Yes → issue a single-use code (60 s) and redirect to the app with code, state and iss.
+ *
+ * @license GPL 2 (https://www.gnu.org/licenses/gpl-2.0.html)
+ */
+class Authorize
+{
+    public const PENDING_TTL = 600;
+    public const CODE_TTL = 60;
+    public const SESSION_KEY = 'oidcprovider_pending';
+
+    /** Request parameters kept when a sign-in is parked for the wiki login */
+    protected const PARAMS = [
+        'client_id', 'redirect_uri', 'response_type', 'response_mode', 'scope', 'state', 'nonce',
+        'code_challenge', 'code_challenge_method', 'prompt', 'request', 'request_uri',
+    ];
+
+    /** Scopes this provider understands; others are silently dropped */
+    public const SCOPES = ['openid', 'profile', 'email', 'groups', 'offline_access'];
+
+    /** @var \helper_plugin_oidcprovider */
+    protected $h;
+
+    public function __construct(\helper_plugin_oidcprovider $helper)
+    {
+        $this->h = $helper;
+    }
+
+    /**
+     * Handle the request. Always ends by sending a redirect or a page.
+     */
+    public function handle(Input $input): void
+    {
+        $fresh = false;     // did the user just log in for this request?
+        if ($input->has('resume')) {
+            $params = $this->resume($input->str('resume'));
+            $fresh = true;
+        } else {
+            $params = [];
+            foreach (self::PARAMS as $p) {
+                if ($input->has($p)) $params[$p] = $input->str($p);
+            }
+        }
+        $this->process($params, $fresh);
+    }
+
+    /**
+     * Pick up a request parked before the wiki login. It must belong to this browser session.
+     */
+    protected function resume(string $id): array
+    {
+        $mine = $_SESSION[DOKU_COOKIE][self::SESSION_KEY] ?? '';
+        unset($_SESSION[DOKU_COOKIE][self::SESSION_KEY]);
+        $params = ($id !== '' && is_string($mine) && hash_equals($mine, $id))
+            ? $this->h->getShortStore()->take('pending', $id) : null;
+        if ($params === null) {
+            $this->errorPage(400, 'authz_expired_title', $this->h->getLang('authz_expired'));
+        }
+        return $params;
+    }
+
+    protected function process(array $p, bool $fresh): void
+    {
+        /** @var \dokuwiki\Extension\AuthPlugin $auth */
+        global $auth, $INPUT;
+
+        // ── 1. app and redirect URI: errors are shown here ──
+        $clientId = $p['client_id'] ?? '';
+        $client = $clientId === '' ? null : $this->h->getClientStore()->get($clientId);
+        if ($client === null) {
+            $this->errorPage(400, 'authz_bad_request_title', $this->h->getLang('authz_unknown_client'));
+        }
+        $redirect = $p['redirect_uri'] ?? '';
+        if ($redirect === '' || !AccessPolicy::redirectUriMatches($redirect, $client['redirect_uris'], $client['type'])) {
+            $this->h->audit('error', $this->who('', $client, 'redirect_uri not registered: ' . substr($redirect, 0, 200)));
+            $this->errorPage(400, 'authz_bad_request_title', $this->h->getLang('authz_bad_redirect'));
+        }
+        if (empty($client['enabled'])) {
+            $this->errorPage(403, 'authz_disabled_title', sprintf(hsc($this->h->getLang('authz_disabled')), hsc($client['name'])));
+        }
+        $state = $p['state'] ?? null;
+        $back = fn(string $error, string $desc) => $this->redirectError($redirect, $error, $desc, $state);
+
+        // ── 2. the rest of the request: errors go back to the app ──
+        if (isset($p['request'])) $back('request_not_supported', 'Request objects are not supported');
+        if (isset($p['request_uri'])) $back('request_uri_not_supported', 'request_uri is not supported');
+        if (($p['response_type'] ?? '') !== 'code') $back('unsupported_response_type', 'Only response_type=code is supported');
+        if (isset($p['response_mode']) && $p['response_mode'] !== 'query') $back('invalid_request', 'Only response_mode=query is supported');
+
+        $scopes = array_values(array_intersect(self::SCOPES, preg_split('/ +/', trim($p['scope'] ?? '')) ?: []));
+        if (!in_array('openid', $scopes, true)) $back('invalid_scope', 'The openid scope is required');
+
+        $challenge = $p['code_challenge'] ?? '';
+        if ($challenge === '' || ($p['code_challenge_method'] ?? '') !== 'S256') {
+            $back('invalid_request', 'PKCE is required: code_challenge with code_challenge_method=S256');
+        }
+        if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $challenge)) $back('invalid_request', 'Malformed code_challenge');
+
+        $nonce = $p['nonce'] ?? null;
+        if ($nonce !== null && strlen($nonce) > 512) $back('invalid_request', 'nonce is too long');
+        if ($state !== null && strlen($state) > 2048) $back('invalid_request', 'state is too long');
+
+        $prompt = preg_split('/ +/', trim($p['prompt'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (in_array('none', $prompt, true) && count($prompt) > 1) $back('invalid_request', 'prompt=none cannot be combined');
+
+        // ── 3. is someone signed in to the wiki? ──
+        $user = $INPUT->server->str('REMOTE_USER');
+        if ($user !== '' && in_array('login', $prompt, true) && !$fresh) {
+            auth_logoff();          // the app asked for a fresh login
+            $user = '';
+        }
+        if ($user === '') {
+            if (in_array('none', $prompt, true)) $back('login_required', 'Not signed in');
+            if ($fresh) {
+                // came back from the login page but still not signed in — don't loop
+                $this->errorPage(400, 'authz_expired_title', $this->h->getLang('authz_expired'));
+            }
+            $this->parkAndLogin($p);
+        }
+
+        // ── 4. may this user use this app? ──
+        $info = $auth->getUserData($user);
+        if (!$info) {
+            $this->errorPage(403, 'authz_denied_title', hsc($this->h->getLang('authz_no_user')));
+        }
+        $groups = array_map('strval', (array)($info['grps'] ?? []));
+        if (!AccessPolicy::canSignIn($client, $user, $groups)) {
+            $this->h->audit('denied', $this->who($user, $client, 'not in an allowed group'));
+            if (in_array('none', $prompt, true)) $back('access_denied', 'This user may not sign in to this app');
+            $this->errorPage(403, 'authz_denied_title',
+                sprintf(hsc($this->h->getLang('authz_denied')), hsc($client['name']), hsc($user)));
+        }
+
+        // ── 5. issue the code ──
+        $code = self::randomToken();
+        $this->h->getShortStore()->put('code', $code, [
+            'client_id'      => $clientId,
+            'redirect_uri'   => $redirect,
+            'user'           => $user,
+            'scope'          => $scopes,
+            'nonce'          => $nonce,
+            'code_challenge' => $challenge,
+            'auth_time'      => $fresh ? time() : null,
+            'iat'            => time(),
+        ], self::CODE_TTL);
+        $this->h->audit('signin', $this->who($user, $client, ''));
+
+        $this->redirectTo($redirect, array_filter([
+            'code'  => $code,
+            'state' => $state,
+            'iss'   => $this->h->getIssuer(),
+        ], static fn($v) => $v !== null));
+    }
+
+    /**
+     * Park the request and send the browser to the wiki login page.
+     */
+    protected function parkAndLogin(array $params): void
+    {
+        $id = self::randomToken();
+        $this->h->getShortStore()->put('pending', $id, $params, self::PENDING_TTL);
+        $_SESSION[DOKU_COOKIE][self::SESSION_KEY] = $id;
+        $this->redirectTo(wl('', ['do' => 'login'], true, '&'), []);
+    }
+
+    protected function who(string $user, array $client, string $detail): array
+    {
+        return array_filter([
+            'user'        => $user,
+            'client'      => $client['id'] ?? '',
+            'client_name' => $client['name'] ?? '',
+            'detail'      => $detail,
+        ], 'strlen');
+    }
+
+    // ── responses ─────────────────────────────────────────────────────────────
+
+    /**
+     * Redirect, appending query parameters to the URL's own.
+     */
+    protected function redirectTo(string $url, array $query): void
+    {
+        if ($query) $url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        session_write_close();
+        Page::securityHeaders();
+        header('Location: ' . $url, true, 302);
+        exit;
+    }
+
+    protected function redirectError(string $redirect, string $error, string $desc, ?string $state): void
+    {
+        $this->redirectTo($redirect, array_filter([
+            'error'             => $error,
+            'error_description' => $desc,
+            'state'             => $state,
+            'iss'               => $this->h->getIssuer(),
+        ], static fn($v) => $v !== null));
+    }
+
+    protected function errorPage(int $status, string $titleKey, string $html): void
+    {
+        session_write_close();
+        Page::show($status, $this->h->getLang($titleKey), '<p>' . $html . '</p>', $this->h->getLang('authz_back_to_wiki'));
+    }
+
+    /**
+     * 256 bits of randomness, URL-safe.
+     */
+    public static function randomToken(): string
+    {
+        return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    }
+}

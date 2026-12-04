@@ -277,6 +277,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
         echo '</table>';
 
         $this->htmlAppList();
+        $this->htmlAudit();
 
         echo '<h2>' . hsc($this->getLang('endpoints')) . '</h2><table class="inline">';
         $issuer = $this->helper->getIssuer();
@@ -327,6 +328,37 @@ class admin_plugin_oidcprovider extends AdminPlugin
         if ($this->helper->getDataDir() !== null) {
             echo '<p><a class="button" href="' . $this->appUrl('new') . '">' . hsc($this->getLang('app_add')) . '</a></p>';
         }
+    }
+
+    /**
+     * The most recent sign-ins and refusals.
+     */
+    protected function htmlAudit(): void
+    {
+        if ($this->helper->getDataDir() === null) return;
+        echo '<h2>' . hsc($this->getLang('audit')) . '</h2>';
+        $events = $this->helper->getAuditLog()->recent(30);
+        if (!$events) {
+            echo '<p>' . hsc($this->getLang('audit_none')) . '</p>';
+            return;
+        }
+        $state = ['signin' => 'ok', 'denied' => 'warn', 'error' => 'fail'];
+        echo '<table class="inline oidc-audit"><tr>';
+        foreach (['audit_time', 'audit_event', 'audit_user', 'audit_app', 'audit_ip', 'audit_detail'] as $k) {
+            echo '<th>' . hsc($this->getLang($k)) . '</th>';
+        }
+        echo '</tr>';
+        foreach ($events as $e) {
+            $ev = (string)($e['event'] ?? '');
+            $label = $this->getLang('ev_' . $ev) ?: $ev;
+            echo '<tr><td>' . hsc(dformat((int)($e['time'] ?? 0))) . '</td>'
+                . '<td><span class="oidc-state oidc-' . ($state[$ev] ?? 'warn') . '">' . hsc($label) . '</span></td>'
+                . '<td>' . hsc((string)($e['user'] ?? '')) . '</td>'
+                . '<td>' . hsc((string)($e['client_name'] ?? ($e['client'] ?? ''))) . '</td>'
+                . '<td>' . hsc((string)($e['ip'] ?? '')) . '</td>'
+                . '<td>' . hsc((string)($e['detail'] ?? '')) . '</td></tr>';
+        }
+        echo '</table>';
     }
 
     /**

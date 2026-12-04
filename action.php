@@ -50,6 +50,11 @@ class action_plugin_oidcprovider extends ActionPlugin
 
     /**
      * Runs on every wiki page request, after login processing and before the page is built.
+     *
+     * A parked sign-in is kept until it expires (10 minutes) rather than dropped the moment a
+     * non-login page is seen: a bot check (e.g. Cloudflare's challenge page), a template or another
+     * plugin can load a wiki page in between, and dropping it then left people on the wiki's start
+     * page after logging in instead of being sent back to the app.
      */
     public function handleStarted(Event $event): void
     {
@@ -60,27 +65,27 @@ class action_plugin_oidcprovider extends ActionPlugin
 
         /** @var helper_plugin_oidcprovider $helper */
         $helper = plugin_load('helper', 'oidcprovider');
-
-        // signed in (just now, or already): finish the sign-in at the provider
-        if ($INPUT->server->str('REMOTE_USER') !== '') {
-            send_redirect($helper->getEndpoint('authorize') . '?resume=' . rawurlencode($id));
-        }
-
         try {
             $pending = $helper->getShortStore()->get('pending', $id);
         } catch (Throwable $e) {
             $pending = null;
         }
 
-        // still on the login page (first view, or a failed attempt): say what this login is for
-        if ($pending !== null && is_string($ACT) && $ACT === 'login') {
-            $client = $helper->getClientStore()->get((string)($pending['client_id'] ?? ''));
-            if ($client) msg(sprintf($this->getLang('login_for_app'), hsc($client['name'])), 0);
+        // expired (or the store is unavailable): forget it, carry on as a normal page
+        if ($pending === null) {
+            unset($_SESSION[DOKU_COOKIE][Authorize::SESSION_KEY]);
             return;
         }
 
-        // the request expired, or the person went somewhere else instead of logging in: forget it
-        unset($_SESSION[DOKU_COOKIE][Authorize::SESSION_KEY]);
-        if ($pending !== null) $helper->getShortStore()->delete('pending', $id);
+        // signed in (just now, or already): finish the sign-in at the provider
+        if ($INPUT->server->str('REMOTE_USER') !== '') {
+            send_redirect($helper->getEndpoint('authorize') . '?resume=' . rawurlencode($id));
+        }
+
+        // on the login page: say what this login is for
+        if (is_string($ACT) && $ACT === 'login') {
+            $client = $helper->getClientStore()->get((string)($pending['client_id'] ?? ''));
+            if ($client) msg(sprintf($this->getLang('login_for_app'), hsc($client['name'])), 0);
+        }
     }
 }

@@ -14,8 +14,11 @@ groups are managed; which apps someone may sign in to is controlled by their wik
 - Nothing to run from a shell: keys and folders are created from the admin page.
 
 
-> **Beta.** This plugin is new and hasn't had an independent security review yet. Try it on non-critical apps first.
-> Please report security problems privately to support@iqx.co.uk rather than in a public issue.
+> **Security.** In December 2026 the plugin had an AI-assisted security review (a code review, then
+> live attack testing on a test copy) and all findings were fixed and re-tested. It also passes the
+> OpenID Foundation conformance suite's Basic OP test plan with no failures. Please report security
+> problems privately to support@iqx.co.uk rather than in a public issue.
+
 ## Requirements
 
 - DokuWiki 2025-05-14 "Librarian" or newer (developed against 2026-07-14 "Mort")

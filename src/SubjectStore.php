@@ -63,6 +63,15 @@ class SubjectStore
     }
 
     /**
+     * The user's subject ID if they have one already (never creates one).
+     */
+    public function peek(string $user): ?string
+    {
+        $map = $this->json->read()['subjects'] ?? [];
+        return isset($map[$user]) ? (string)$map[$user] : null;
+    }
+
+    /**
      * Who has this subject ID? (null if nobody)
      */
     public function userFor(string $sub): ?string
@@ -79,6 +88,7 @@ class SubjectStore
         if ($from === $to) return;
         $this->json->modify(static function (array $data) use ($from, $to) {
             $map = $data['subjects'] ?? [];
+            unset($map[$to]);          // a stale ID left under the new name must not survive
             if (isset($map[$from])) {
                 $map[$to] = $map[$from];
                 unset($map[$from]);

@@ -93,7 +93,8 @@ class ClientStore
     }
 
     /**
-     * Issue a new secret for a confidential app; the old one stops working at once.
+     * Issue a new secret for a confidential app; the old one, and every token issued so far, stop
+     * working at once.
      */
     public function regenerateSecret(string $id): string
     {
@@ -105,17 +106,35 @@ class ClientStore
             $clients[$id]['secret_hash'] = self::hashSecret($secret);
             $clients[$id]['secret_created'] = time();
             $clients[$id]['updated'] = time();
+            $clients[$id]['revoked_before'] = microtime(true);     // a new secret ends every existing sign-in
             return $clients;
         });
         return $secret;
     }
 
+    /**
+     * Switch an app on or off. Switching it off ends every existing sign-in for good: they don't
+     * come back when it is switched on again.
+     */
     public function setEnabled(string $id, bool $enabled): void
     {
         $this->modify(static function (array $clients) use ($id, $enabled) {
             if (!isset($clients[$id])) throw new \RuntimeException('Unknown app');
             $clients[$id]['enabled'] = $enabled;
             $clients[$id]['updated'] = time();
+            if (!$enabled) $clients[$id]['revoked_before'] = microtime(true);
+            return $clients;
+        });
+    }
+
+    /**
+     * End every existing sign-in to the app: its refresh and access tokens stop working.
+     */
+    public function revokeSignIns(string $id): void
+    {
+        $this->modify(static function (array $clients) use ($id) {
+            if (!isset($clients[$id])) throw new \RuntimeException('Unknown app');
+            $clients[$id]['revoked_before'] = microtime(true);
             return $clients;
         });
     }

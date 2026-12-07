@@ -5,6 +5,9 @@ use dokuwiki\Extension\Event;
 use dokuwiki\Extension\EventHandler;
 use dokuwiki\plugin\oidcprovider\src\Authorize;
 
+// only run inside DokuWiki (opened directly, this file would just print an error with server paths)
+if (!defined('DOKU_INC')) die();
+
 /**
  * OpenID Connect Provider — login hand-off
  *
@@ -24,12 +27,48 @@ class action_plugin_oidcprovider extends ActionPlugin
     {
         $controller->register_hook('DOKUWIKI_STARTED', 'AFTER', $this, 'handleStarted');
         $controller->register_hook('FORM_LOGIN_OUTPUT', 'BEFORE', $this, 'handleLoginForm');
+        $controller->register_hook('AUTH_LOGIN_CHECK', 'AFTER', $this, 'handleLoginCheck');
+        $controller->register_hook('AUTH_USER_CHANGE', 'BEFORE', $this, 'rememberGroups');
         $controller->register_hook('AUTH_USER_CHANGE', 'AFTER', $this, 'handleUserChange');
     }
 
     /**
+     * Note when someone logs in with their password, for the ID token's auth_time and for apps
+     * that ask for a recent login (max_age). DokuWiki's own session time is refreshed on every
+     * request, so it can't be used for this.
+     */
+    public function handleLoginCheck(Event $event): void
+    {
+        $user = (string)($event->data['user'] ?? '');
+        if ($user === '' || $event->result !== true || !isset($_SESSION)) return;
+        global $INPUT;
+        $_SESSION[DOKU_COOKIE][Authorize::AUTH_TIME_KEY] = [
+            'user' => $INPUT->server->str('REMOTE_USER'),
+            'time' => time(),
+        ];
+    }
+
+    /** @var array<string,string[]> groups of users about to be modified, by username */
+    protected $groupsBefore = [];
+
+    /**
+     * Before a user's groups change, note what they were (to see afterwards whether any were removed).
+     */
+    public function rememberGroups(Event $event): void
+    {
+        /** @var \dokuwiki\Extension\AuthPlugin $auth */
+        global $auth;
+        $params = $event->data['params'] ?? [];
+        if (($event->data['type'] ?? '') !== 'modify' || !isset($params[1]['grps']) || !$auth) return;
+        $info = $auth->getUserData((string)$params[0]);
+        if ($info) $this->groupsBefore[(string)$params[0]] = array_map('strval', (array)($info['grps'] ?? []));
+    }
+
+    /**
      * Keep subject IDs in step with the user database: a renamed user keeps theirs, a deleted
-     * user's is forgotten (so a new account with the same name doesn't inherit it).
+     * user's is forgotten, and so is any left over for the name of a newly created account (so a
+     * new account with an old name never inherits someone's ID or tokens). When someone loses a
+     * group, the tokens they already hold stop working.
      */
     public function handleUserChange(Event $event): void
     {
@@ -39,10 +78,29 @@ class action_plugin_oidcprovider extends ActionPlugin
         if ($helper->getDataDir() === null) return;
         try {
             $params = $event->data['params'];
-            if ($event->data['type'] === 'modify' && isset($params[1]['user']) && $params[1]['user'] !== '') {
-                $helper->getSubjectStore()->rename((string)$params[0], (string)$params[1]['user']);
-            } elseif ($event->data['type'] === 'delete') {
-                $helper->getSubjectStore()->forget(array_map('strval', (array)$params[0]));
+            $subjects = $helper->getSubjectStore();
+            switch ($event->data['type']) {
+                case 'create':
+                    $subjects->forget([(string)$params[0]]);
+                    break;
+                case 'delete':
+                    $subjects->forget(array_map('strval', (array)$params[0]));
+                    break;
+                case 'modify':
+                    $user = (string)$params[0];
+                    if (isset($params[1]['grps'], $this->groupsBefore[$user])) {
+                        $removed = array_diff($this->groupsBefore[$user], array_map('strval', (array)$params[1]['grps']));
+                        unset($this->groupsBefore[$user]);
+                        $sub = $subjects->peek($user);
+                        if ($removed && $sub !== null) {
+                            $helper->getShortStore()->put('user_revoked', $sub, ['t' => microtime(true)],
+                                \dokuwiki\plugin\oidcprovider\src\TokenService::REFRESH_TTL + 86400);
+                        }
+                    }
+                    if (isset($params[1]['user']) && $params[1]['user'] !== '') {
+                        $subjects->rename($user, (string)$params[1]['user']);
+                    }
+                    break;
             }
         } catch (Throwable $e) {
             \dokuwiki\Logger::error('oidcprovider: updating subject IDs: ' . $e->getMessage());
@@ -127,8 +185,13 @@ class action_plugin_oidcprovider extends ActionPlugin
             return;
         }
 
-        // on the login page it sent them to: say what this login is for
+        // on the login page it sent them to: say what this login is for, and don't let another
+        // site show it in a frame (the wiki's own login page doesn't forbid that)
         if (is_string($ACT) && $ACT === 'login' && $this->forThisSignIn() !== null) {
+            if (!headers_sent()) {
+                header('X-Frame-Options: DENY');
+                header("Content-Security-Policy: frame-ancestors 'none'");
+            }
             $pending = $helper->getShortStore()->get('pending', $id);
             $client = $helper->getClientStore()->get((string)($pending['client_id'] ?? ''));
             if ($client) msg(sprintf($this->getLang('login_for_app'), hsc($client['name'])), 0);

@@ -32,11 +32,20 @@ class Authorize
     public const CODE_TTL = 60;
     public const SESSION_KEY = 'oidcprovider_pending';
     public const CONSENT_KEY = 'oidcprovider_consent';
+    public const REAUTH_KEY = 'oidcprovider_reauth';
 
-    /** Request parameters kept when a sign-in is parked for the wiki login */
+    /** Where the time of the last password login is kept in the wiki session (see action.php) */
+    public const AUTH_TIME_KEY = 'oidcprovider_auth';
+
+    /**
+     * Request parameters we read, with the longest value accepted. Longer ones are refused before
+     * anything is stored, so nobody can park megabytes in the short-lived store. state and nonce
+     * get their own (shorter) limits below, reported back to the app.
+     */
     protected const PARAMS = [
-        'client_id', 'redirect_uri', 'response_type', 'response_mode', 'scope', 'state', 'nonce',
-        'code_challenge', 'code_challenge_method', 'prompt', 'request', 'request_uri',
+        'client_id' => 256, 'redirect_uri' => 2048, 'response_type' => 64, 'response_mode' => 64,
+        'scope' => 1024, 'state' => 4096, 'nonce' => 4096, 'code_challenge' => 256,
+        'code_challenge_method' => 32, 'prompt' => 128, 'max_age' => 32, 'request' => null, 'request_uri' => null,
     ];
 
     /** Scopes this provider understands; others are silently dropped */
@@ -55,8 +64,17 @@ class Authorize
      */
     public function handle(Input $input): void
     {
+        $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        if ($method !== 'GET' && $method !== 'POST') {
+            header('Allow: GET, POST');
+            $this->errorPage(405, 'authz_bad_request_title', hsc($this->h->getLang('authz_method')));
+        }
         if ($input->post->has('consent')) {
             $this->decide($input);
+            return;
+        }
+        if ($input->post->has('reauth')) {
+            $this->signInAgain($input);
             return;
         }
         $fresh = false;     // did the user just log in for this request?
@@ -64,12 +82,56 @@ class Authorize
             $params = $this->resume($input->str('resume'));
             $fresh = true;
         } else {
+            if (self::repeatedParams(array_keys(self::PARAMS), (string)($_SERVER['QUERY_STRING'] ?? ''),
+                $method === 'POST' ? self::formBody() : '')) {
+                $this->errorPage(400, 'authz_bad_request_title', hsc($this->h->getLang('authz_repeated')));
+            }
             $params = [];
-            foreach (self::PARAMS as $p) {
-                if ($input->has($p)) $params[$p] = $input->str($p);
+            foreach (self::PARAMS as $p => $max) {
+                if (!$input->has($p)) continue;
+                // request objects aren't supported: only note that one was sent
+                $value = $max === null ? '1' : $input->str($p);
+                if ($max !== null && strlen($value) > $max) {
+                    $this->errorPage(400, 'authz_bad_request_title', hsc($this->h->getLang('authz_too_long')));
+                }
+                $params[$p] = $value;
             }
         }
         $this->process($params, $fresh);
+    }
+
+    /**
+     * The raw body of a form POST (empty for anything else).
+     */
+    protected static function formBody(): string
+    {
+        $type = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
+        if (strpos($type, 'application/x-www-form-urlencoded') !== 0) return '';
+        return (string)file_get_contents('php://input', false, null, 0, 65536);
+    }
+
+    /**
+     * Is one of these parameters given more than once (in the query, the body or both), or as an
+     * array (name[])? RFC 6749 §3.1: request parameters must not be repeated. PHP would quietly
+     * keep the last one, so a request could mean different things to us and to whatever is in between.
+     *
+     * @param string[] $names
+     */
+    public static function repeatedParams(array $names, string $query, string $body): bool
+    {
+        $seen = [];
+        foreach ([$query, $body] as $part) {
+            if ($part === '') continue;
+            foreach (explode('&', $part) as $pair) {
+                if ($pair === '') continue;
+                $key = urldecode(strtok($pair, '='));
+                $base = preg_replace('/\[.*$/s', '', $key);
+                if (!in_array($base, $names, true)) continue;
+                if ($base !== $key || isset($seen[$base])) return true;
+                $seen[$base] = true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -99,11 +161,12 @@ class Authorize
         $clientId = $p['client_id'] ?? '';
         $client = $clientId === '' ? null : $this->h->getClientStore()->get($clientId);
         if ($client === null) {
+            $this->h->auditNoise('authorize|?', ['detail' => 'unknown client_id: ' . $clientId]);
             $this->errorPage(400, 'authz_bad_request_title', $this->h->getLang('authz_unknown_client'));
         }
         $redirect = $p['redirect_uri'] ?? '';
         if ($redirect === '' || !AccessPolicy::redirectUriMatches($redirect, $client['redirect_uris'], $client['type'])) {
-            $this->h->audit('error', $this->who('', $client, 'redirect_uri not registered: ' . substr($redirect, 0, 200)));
+            $this->h->auditNoise('redirect|' . $client['id'], $this->who('', $client, 'redirect_uri not registered: ' . $redirect));
             $this->errorPage(400, 'authz_bad_request_title', $this->h->getLang('authz_bad_redirect'));
         }
         if (empty($client['enabled'])) {
@@ -136,15 +199,27 @@ class Authorize
         if ($nonce !== null && strlen($nonce) > 512) $back('invalid_request', 'nonce is too long');
         if ($state !== null && strlen($state) > 2048) $back('invalid_request', 'state is too long');
 
-        $prompt = preg_split('/ +/', trim($p['prompt'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $prompt = array_values(array_unique(preg_split('/ +/', trim($p['prompt'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: []));
         if (in_array('none', $prompt, true) && count($prompt) > 1) $back('invalid_request', 'prompt=none cannot be combined');
+
+        $maxAge = null;
+        if (isset($p['max_age'])) {
+            if (!preg_match('/^\d{1,9}$/', $p['max_age'])) $back('invalid_request', 'max_age must be a number of seconds');
+            $maxAge = (int)$p['max_age'];
+        }
+
+        // what gets parked from here on: only what was understood, in normal form
+        $p = array_filter([
+            'client_id' => $clientId, 'redirect_uri' => $redirect, 'response_type' => 'code',
+            'scope' => implode(' ', $scopes), 'state' => $state, 'nonce' => $nonce,
+            'code_challenge' => $challenge !== '' ? $challenge : null,
+            'code_challenge_method' => $challenge !== '' ? 'S256' : null,
+            'prompt' => $prompt ? implode(' ', $prompt) : null,
+            'max_age' => $maxAge !== null ? (string)$maxAge : null,
+        ], static fn($v) => $v !== null);
 
         // ── 3. is someone signed in to the wiki? ──
         $user = $INPUT->server->str('REMOTE_USER');
-        if ($user !== '' && in_array('login', $prompt, true) && !$fresh) {
-            auth_logoff();          // the app asked for a fresh login
-            $user = '';
-        }
         if ($user === '') {
             if (in_array('none', $prompt, true)) $back('login_required', 'Not signed in');
             if ($fresh) {
@@ -152,6 +227,16 @@ class Authorize
                 $this->errorPage(400, 'authz_expired_title', $this->h->getLang('authz_expired'));
             }
             $this->parkAndLogin($p);
+        }
+
+        // when did they last type their password? (unknown after a "remember me" cookie login)
+        $authTime = self::authTime($user) ?? ($fresh ? time() : null);
+        // (max_age=0 always means a fresh login, like prompt=login)
+        $tooOld = $maxAge !== null && ($authTime === null || $maxAge === 0 || time() - $authTime > $maxAge);
+        if (!$fresh && (in_array('login', $prompt, true) || $tooOld)) {
+            // the app wants a fresh login: ask first, so a link from anywhere can't sign people out
+            if (in_array('none', $prompt, true)) $back('login_required', 'A fresh login is required');
+            $this->askToSignInAgain($p, $client, $user);
         }
 
         // ── 4. may this user use this app? ──
@@ -189,11 +274,12 @@ class Authorize
             'client_id'      => $clientId,
             'redirect_uri'   => $redirect,
             'user'           => $user,
+            'sub'            => $this->h->getSubjectStore()->forUser($user),
             'scope'          => $scopes,
             'nonce'          => $nonce,
             'code_challenge' => $challenge,
-            'auth_time'      => $fresh ? time() : null,
-            'iat'            => time(),
+            'auth_time'      => $authTime,
+            'iat'            => microtime(true),
         ], self::CODE_TTL);
         $this->h->audit('signin', $this->who($user, $client, ''));
 
@@ -303,6 +389,61 @@ class Authorize
         }
         $decision = $input->post->str('decision') === 'allow' ? 'allow' : 'deny';
         $this->process($rec['params'], (bool)$rec['fresh'], $decision, $input->post->bool('remember'));
+    }
+
+    /**
+     * When this browser session's user last logged in with their password (null if not known).
+     */
+    public static function authTime(string $user): ?int
+    {
+        $a = $_SESSION[DOKU_COOKIE][self::AUTH_TIME_KEY] ?? null;
+        return is_array($a) && ($a['user'] ?? null) === $user && is_int($a['time'] ?? null) ? $a['time'] : null;
+    }
+
+    /**
+     * The app asked for a fresh login (prompt=login, or max_age is exceeded). Ask before signing
+     * the person out: a plain link must never be able to end someone's wiki session.
+     */
+    protected function askToSignInAgain(array $p, array $client, string $user): void
+    {
+        global $conf;
+        $id = self::randomToken();
+        $this->h->getShortStore()->put('reauth', $id, ['params' => $p, 'user' => $user], self::LOGIN_TTL);
+        $_SESSION[DOKU_COOKIE][self::REAUTH_KEY] = $id;
+
+        $L = fn(string $k) => $this->h->getLang($k);
+        $html = '<p>' . sprintf(hsc($L('reauth_intro')), '<b>' . hsc($client['name']) . '</b>', hsc($conf['title'] ?? ''),
+                '<b>' . hsc($user) . '</b>') . '</p>'
+            . '<form method="post" action="' . hsc($this->h->getEndpoint('authorize')) . '">'
+            . '<input type="hidden" name="reauth" value="' . hsc($id) . '">'
+            . '<p class="actions"><button type="submit" name="decision" value="continue" class="primary">'
+            . hsc($L('reauth_continue')) . '</button><button type="submit" name="decision" value="cancel">'
+            . hsc($L('reauth_cancel')) . '</button></p></form>';
+        session_write_close();
+        Page::show(200, $L('reauth_title'), $html);
+    }
+
+    /**
+     * The "sign in again" question was answered (same session, same user, single use).
+     */
+    protected function signInAgain(Input $input): void
+    {
+        global $INPUT;
+        $id = $input->post->str('reauth');
+        $mine = $_SESSION[DOKU_COOKIE][self::REAUTH_KEY] ?? '';
+        unset($_SESSION[DOKU_COOKIE][self::REAUTH_KEY]);
+        $rec = ($id !== '' && is_string($mine) && hash_equals($mine, $id))
+            ? $this->h->getShortStore()->take('reauth', $id) : null;
+        if ($rec === null || $rec['user'] !== $INPUT->server->str('REMOTE_USER')) {
+            $this->errorPage(400, 'authz_expired_title', $this->h->getLang('authz_expired'));
+        }
+        $p = $rec['params'];
+        if ($input->post->str('decision') !== 'continue') {
+            // the request was checked before it was parked, so its redirect URI is a registered one
+            $this->redirectError($p['redirect_uri'], 'login_required', 'The user did not sign in again', $p['state'] ?? null);
+        }
+        auth_logoff();
+        $this->parkAndLogin($p);
     }
 
     /**

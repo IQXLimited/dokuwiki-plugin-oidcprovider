@@ -42,7 +42,8 @@ groups are managed; which apps someone may sign in to is controlled by their wik
 - **Access** — who is in which app group: a people × group grid with search, paging and per-column
   all/none toggles, plus a bulk tool to add or remove one group for a pasted list of usernames
   (and to create a new app group). Only groups with the app prefix (`app_` by default) are shown or
-  changed — other wiki groups are never touched. Changes go through the auth backend (as the User
+  changed — other wiki groups, and the superuser, manager and default groups, are never touched.
+  With an empty prefix the tab changes nothing. Changes go through the auth backend (as the User
   Manager does) and are logged.
 - **Activity** — the full sign-in log, filterable by event, app and user/IP.
 - **Setup** — every status check, the endpoints, and the rewrite rule for your web server.
@@ -77,8 +78,9 @@ It is skipped right after the approval screen and for silent sign-ins (`prompt=n
   `groups_claim_prefix`), so apps don't learn internal group names; or all, or none.
 
 On saving, the app page shows the **client ID** and the app's **connection details**. A web app's **client secret is shown once** — only a hash is stored. If it's lost, issue
-a new one from the app page (the old one stops working immediately). Apps can be disabled without
-losing their settings.
+a new one from the app page (the old one stops working immediately, and everyone signed in to the
+app has to sign in again). Apps can be disabled without losing their settings; disabling ends every
+existing sign-in for good, as does **Ask everyone again** on the approval settings.
 
 Registered apps live in `clients.json` in the data folder.
 
@@ -90,9 +92,20 @@ the app afterwards. People who aren't allowed to use the app see a "no access" p
 the app never hears from them. Problems with the request itself (unknown app, unregistered
 redirect URI) are shown on the wiki and never sent anywhere.
 
-Supported: `response_type=code` with PKCE `S256`, `prompt=none` and
-`prompt=login`, `state`, `nonce`, and the `iss` response parameter (RFC 9207). Not supported:
+Supported: `response_type=code` with PKCE `S256`, `prompt=none`, `prompt=login`, `prompt=consent`,
+`max_age`, `state`, `nonce`, and the `iss` response parameter (RFC 9207). Not supported:
 request objects, implicit/hybrid flows, `response_mode` other than `query`.
+
+`prompt=login` and an exceeded `max_age` (`max_age=0` always) ask the person "Sign in again?"
+before signing them out of the wiki, so a link on another site can't end their session. The ID
+token then carries `auth_time`. The wiki only knows when someone last typed their password in the
+current browser session; after a "remember me" login it doesn't, and `max_age` always asks.
+
+Requests are refused (on the wiki, not sent to the app) if a parameter is repeated or sent as an
+array, or is longer than the provider accepts (for example `scope` over 1024 characters), and
+`/authorize` only answers GET and POST. The sign-in endpoints ignore DokuWiki's own login
+parameters (`u`, `p`) and HTTP Basic credentials: people sign in on the wiki's login form, which
+can't be shown in a frame on another site during a sign-in.
 
 PKCE is required for every app by default. A web app that can't send it (some only use PKCE when
 configured to) can have **Require PKCE** turned off on its page; it must then authenticate with its
@@ -100,6 +113,8 @@ client secret at the token endpoint. Desktop and mobile apps always need PKCE, a
 from any app is always checked.
 
 The admin page lists recent sign-ins and refusals (`audit.log` in the data folder, rotated at 1 MB).
+Errors anyone can cause without signing in (unknown app, unregistered redirect URI, failed app
+authentication) are logged at most once a minute each, so junk requests can't push real history out.
 
 ## Signing out
 
@@ -113,7 +128,7 @@ also revoke their own refresh token.
 ## Rate limits and visitor addresses
 
 Each sign-in endpoint accepts `rate_limit` requests per minute per IP address (default 60; 0 turns
-it off). Rate limits and the sign-in log need the wiki to see visitors' real addresses: behind
+it off); IPv6 addresses count per /64. Rate limits and the sign-in log need the wiki to see visitors' real addresses: behind
 Cloudflare, set DokuWiki's `client_ip_header` to `CF_CONNECTING_IP` (only if the site is reachable
 solely through Cloudflare). The status panel tells you if this is needed.
 
@@ -121,10 +136,10 @@ solely through Cloudflare). The status panel tells you if this is needed.
 
 | | Lifetime | Notes |
 |---|---|---|
-| Authorization code | 60 s | single use; replaying it revokes everything issued for it |
+| Authorization code | 60 s | single use; replaying it (even at the same moment) revokes everything issued for it. A failed exchange (wrong app, redirect URI or verifier) doesn't use it up |
 | Access token | 10 min | opaque; for the UserInfo endpoint |
 | ID token | 10 min | RS256 JWT with `kid`; `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`, `auth_time` (when known), `at_hash` + claims by scope |
-| Refresh token | 30 days | only with the `offline_access` scope; replaced on every use; reusing an old one revokes the whole sign-in |
+| Refresh token | 30 days | only with the `offline_access` scope; replaced on every use; reusing an old one revokes the whole sign-in. A refresh may narrow `scope` for that response; the new refresh token keeps the original scope (RFC 6749 §6) |
 
 Claims by scope: `profile` → `name`, `preferred_username`, `picture` (setting `picture_url`; by default
 Gravatar from the email address, as many wiki templates use); `email` → `email`, `email_verified` (`false`
@@ -134,12 +149,17 @@ existing accounts to be linked: apps remember the link by `sub` afterwards. The 
 profiles allow email changes); `groups` → `groups` (filtered per app, see above).
 
 `sub` is a random UUID per user, kept in `subjects.json`. It never changes for a person: renaming a
-user in the User Manager keeps it, deleting a user forgets it. **Back up the data folder** — losing
-`subjects.json` would give everyone new IDs in every app.
+user in the User Manager keeps it, deleting a user forgets it, and creating an account forgets any
+ID left over under that name. **Back up the data folder** — losing `subjects.json` would give
+everyone new IDs in every app. If accounts are removed outside the wiki (LDAP/AD, editing
+`users.auth.php` by hand) the wiki doesn't hear about it: a new person given the same username
+inherits the old `sub` unless the account is created through the wiki.
 
-Every code exchange, refresh and UserInfo call re-reads the user from the wiki and re-checks the
-app's groups, so removing someone from a group (or deleting them) locks them out of the app at its
-next refresh. Refreshes return a new ID token with current claims.
+Tokens belong to the person's `sub`, not their username: a renamed user keeps their sign-ins, and a
+new account with a deleted or renamed user's name never gets them. Every code exchange, refresh and
+UserInfo call re-reads the user and re-checks the app's groups. Removing someone from any group
+ends the sign-ins they already have, for good (adding them back doesn't revive them); deleting
+them, or disabling the app, does the same. Refreshes return a new ID token with current claims.
 
 Client authentication at the token and revocation endpoints: `client_secret_basic` (credentials
 form-decoded per RFC 6749 §2.3.1), `client_secret_post`, or `none` for desktop/mobile apps.
@@ -210,8 +230,10 @@ location ^~ /wiki/sso/ {
 Keys, registered apps and the issuer lock live in a data folder that must be writable by PHP
 and should be **outside the web root**. By default the plugin creates `oidcprovider-data`
 next to the web root; if it can't, it falls back to DokuWiki's data folder. The status panel
-tests whether the folder can be fetched over the web and turns red if it can.
-Include this folder in your backups.
+tests whether the folder can be fetched over the web (when the Setup tab is opened and when a key
+is generated). If it can, **no tokens are signed** until the check passes again; then generate a
+new key and issue new app secrets. Signing keys are stored under random file names, so the public
+key ID isn't enough to find one. Include this folder in your backups.
 
 ## License
 

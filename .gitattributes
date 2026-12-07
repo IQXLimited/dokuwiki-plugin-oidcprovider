@@ -1,3 +1,4 @@
 _test export-ignore
 .gitattributes export-ignore
 .github export-ignore
+screenshot.png export-ignore

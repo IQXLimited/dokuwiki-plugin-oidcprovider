@@ -4,7 +4,7 @@ Turns DokuWiki into an **OpenID Connect identity provider**, so other apps can o
 "Sign in with your wiki account". Your wiki stays the one place where users and
 groups are managed; which apps someone may sign in to is controlled by their wiki groups.
 
-> **Status: feature-complete, in testing.** Authorization code flow with PKCE, ID tokens, UserInfo,
+> **Status: stable.** Authorization code flow with PKCE, ID tokens, UserInfo,
 > refresh tokens, revocation, sign-out, rate limits, access management and sign-in metrics.
 
 - Works with any DokuWiki auth backend that provides groups (`authplain`, `authpdo`, `authldap`, `authad`, ...).

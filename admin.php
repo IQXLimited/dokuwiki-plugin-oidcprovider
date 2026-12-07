@@ -846,7 +846,8 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $pages = max(1, (int)ceil($list['total'] / self::PER_PAGE_PEOPLE));
         $keep = ['tab' => 'access', 'for' => $for, 'q' => $q, 'scope' => $scope === 'with' ? '' : $scope];
 
-        echo '<p class="oidc-muted">' . sprintf(hsc($this->getLang('access_intro')), '<code>' . hsc($prefix) . '</code>') . '</p>';
+        echo '<p class="oidc-muted">' . ($prefix === '' ? hsc($this->getLang('access_no_prefix'))
+            : sprintf(hsc($this->getLang('access_intro')), '<code>' . hsc($prefix) . '</code>')) . '</p>';
         if (!$editable) echo '<div class="oidc-callout oidc-callout-warn">' . hsc($this->getLang('access_readonly')) . '</div>';
 
         // app picker

@@ -157,8 +157,9 @@ inherits the old `sub` unless the account is created through the wiki.
 
 Tokens belong to the person's `sub`, not their username: a renamed user keeps their sign-ins, and a
 new account with a deleted or renamed user's name never gets them. Every code exchange, refresh and
-UserInfo call re-reads the user and re-checks the app's groups. Removing someone from any group
-ends the sign-ins they already have, for good (adding them back doesn't revive them); deleting
+UserInfo call re-reads the user and re-checks the app's groups. Removing someone from a group
+ends the sign-ins they already have to the apps that group opens, for good (adding them back
+doesn't revive them); deleting
 them, or disabling the app, does the same. Refreshes return a new ID token with current claims.
 
 Client authentication at the token and revocation endpoints: `client_secret_basic` (credentials

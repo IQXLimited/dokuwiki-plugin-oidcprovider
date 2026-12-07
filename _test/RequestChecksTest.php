@@ -43,6 +43,8 @@ class RequestChecksTest extends DokuWikiTest
         $this->assertTrue(Authorize::repeatedParams($names, 'state%5B%5D=a', ''));
         $this->assertTrue(Authorize::repeatedParams($names, 'client_id=a', 'client_id=a'));
         $this->assertFalse(Authorize::repeatedParams($names, 'client_id=a', 'scope=openid'));
+        $this->assertTrue(Authorize::repeatedParams(['response_type'], 'response_type=code&response.type=token', ''));
+        $this->assertTrue(Authorize::repeatedParams(['state'], '', 'pad=' . str_repeat('x', 70000) . '&state=a&state=b'));
     }
 
     public function testIpv6IsRateLimitedPer64(): void

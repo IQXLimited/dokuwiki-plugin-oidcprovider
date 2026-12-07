@@ -210,11 +210,14 @@ class TokenServiceTest extends DokuWikiTest
         $t = $this->exchange($this->code('alice'));
         $kept = $this->exchange($this->code('alice'));
 
-        // gaining a group changes nothing
+        // gaining a group, or losing one this app doesn't use, changes nothing
         $auth->triggerUserMod('modify', ['alice', ['grps' => ['user', 'app_x', 'app_y']]]);
         $kept = $this->refresh($kept['refresh_token']);
+        $auth->triggerUserMod('modify', ['alice', ['grps' => ['user', 'app_x']]]);
+        $kept = $this->refresh($kept['refresh_token']);
 
-        // losing one ends every sign-in, even after the group is given back
+        // losing the app's group ends every sign-in to it, even after the group is given back
+        $auth->triggerUserMod('modify', ['alice', ['grps' => ['user']]]);
         $auth->triggerUserMod('modify', ['alice', ['grps' => ['user', 'app_x']]]);
         $this->assertRefused(fn() => $this->refresh($kept['refresh_token']));
         $this->assertRefused(fn() => $this->refresh($t['refresh_token']));

@@ -107,7 +107,7 @@ class Authorize
     {
         $type = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ''));
         if (strpos($type, 'application/x-www-form-urlencoded') !== 0) return '';
-        return (string)file_get_contents('php://input', false, null, 0, 65536);
+        return (string)file_get_contents('php://input');     // already within post_max_size
     }
 
     /**
@@ -126,6 +126,9 @@ class Authorize
                 if ($pair === '') continue;
                 $key = urldecode(strtok($pair, '='));
                 $base = preg_replace('/\[.*$/s', '', $key);
+                // PHP reads "." and " " in a name as "_" (response.type=… is response_type)
+                $base = strtr($base, '. ', '__');
+                if (strpos($key, '[') === false) $key = $base;
                 if (!in_array($base, $names, true)) continue;
                 if ($base !== $key || isset($seen[$base])) return true;
                 $seen[$base] = true;

@@ -68,7 +68,7 @@ class action_plugin_oidcprovider extends ActionPlugin
      * Keep subject IDs in step with the user database: a renamed user keeps theirs, a deleted
      * user's is forgotten, and so is any left over for the name of a newly created account (so a
      * new account with an old name never inherits someone's ID or tokens). When someone loses a
-     * group, the tokens they already hold stop working.
+     * group, the tokens they already hold for the apps that group opened stop working.
      */
     public function handleUserChange(Event $event): void
     {
@@ -93,8 +93,12 @@ class action_plugin_oidcprovider extends ActionPlugin
                         unset($this->groupsBefore[$user]);
                         $sub = $subjects->peek($user);
                         if ($removed && $sub !== null) {
-                            $helper->getShortStore()->put('user_revoked', $sub, ['t' => microtime(true)],
-                                \dokuwiki\plugin\oidcprovider\src\TokenService::REFRESH_TTL + 86400);
+                            // end their sign-ins to the apps those groups gave access to
+                            foreach ($helper->getClientStore()->all() as $client) {
+                                if (!array_intersect($removed, (array)($client['allowed_groups'] ?? []))) continue;
+                                $helper->getShortStore()->put('user_revoked', $sub . '|' . $client['id'],
+                                    ['t' => microtime(true)], \dokuwiki\plugin\oidcprovider\src\TokenService::REFRESH_TTL + 86400);
+                            }
                         }
                     }
                     if (isset($params[1]['user']) && $params[1]['user'] !== '') {

@@ -406,7 +406,7 @@ class TokenService
      * Tokens are tied to the person's subject ID, not their username: a renamed user keeps their
      * tokens, and a new account that reuses a deleted (or renamed) user's name doesn't get them.
      * Also refused: sign-ins started before the app was disabled, got a new secret or had its
-     * approvals reset, or before the user lost one of their groups.
+     * approvals reset, or before the user lost a group that gave them access to this app.
      *
      * Records from older versions carry no subject ID; for those it is looked up from the username
      * (the old behaviour) until they expire.
@@ -421,7 +421,7 @@ class TokenService
         if ($created < (float)($client['revoked_before'] ?? 0)) {
             throw new OAuthError('invalid_grant', 'The app has revoked its earlier sign-ins');
         }
-        $nbf = $this->store->get('user_revoked', $sub);
+        $nbf = $this->store->get('user_revoked', $sub . '|' . $client['id']);
         if ($nbf !== null && $created < (float)($nbf['t'] ?? 0)) {
             throw new OAuthError('invalid_grant', "The user's access has changed since this sign-in");
         }

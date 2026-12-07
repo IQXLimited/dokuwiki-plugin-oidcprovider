@@ -124,6 +124,18 @@ class ClientStoreTest extends DokuWikiTest
         $this->assertNotNull($this->store->get($b));
     }
 
+    public function testPkceOptionalOnlyForAppsWithASecret(): void
+    {
+        [$web] = $this->store->create($this->appData(['pkce_optional' => true]));
+        $this->assertTrue($this->store->get($web)['pkce_optional']);
+
+        [$desk] = $this->store->create($this->appData(['name' => 'Desk', 'type' => AccessPolicy::TYPE_PUBLIC, 'pkce_optional' => true]));
+        $this->assertFalse($this->store->get($desk)['pkce_optional'], 'desktop/mobile apps always need PKCE');
+
+        [$plain] = $this->store->create($this->appData(['name' => 'Plain']));
+        $this->assertEmpty($this->store->get($plain)['pkce_optional'] ?? false, 'required by default');
+    }
+
     public function testUnreadableFileFailsLoudly(): void
     {
         file_put_contents($this->dir . '/clients.json', '{broken');

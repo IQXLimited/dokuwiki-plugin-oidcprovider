@@ -90,9 +90,14 @@ the app afterwards. People who aren't allowed to use the app see a "no access" p
 the app never hears from them. Problems with the request itself (unknown app, unregistered
 redirect URI) are shown on the wiki and never sent anywhere.
 
-Supported: `response_type=code` with PKCE `S256` (required for every app), `prompt=none` and
+Supported: `response_type=code` with PKCE `S256`, `prompt=none` and
 `prompt=login`, `state`, `nonce`, and the `iss` response parameter (RFC 9207). Not supported:
 request objects, implicit/hybrid flows, `response_mode` other than `query`.
+
+PKCE is required for every app by default. A web app that can't send it (some only use PKCE when
+configured to) can have **Require PKCE** turned off on its page; it must then authenticate with its
+client secret at the token endpoint. Desktop and mobile apps always need PKCE, and a PKCE request
+from any app is always checked.
 
 The admin page lists recent sign-ins and refusals (`audit.log` in the data folder, rotated at 1 MB).
 
@@ -122,8 +127,11 @@ solely through Cloudflare). The status panel tells you if this is needed.
 | Refresh token | 30 days | only with the `offline_access` scope; replaced on every use; reusing an old one revokes the whole sign-in |
 
 Claims by scope: `profile` → `name`, `preferred_username`, `picture` (setting `picture_url`; by default
-Gravatar from the email address, as many wiki templates use); `email` → `email`, `email_verified` (always
-`false` — the wiki doesn't verify addresses); `groups` → `groups` (filtered per app, see above).
+Gravatar from the email address, as many wiki templates use); `email` → `email`, `email_verified` (`false`
+unless the `email_verified` setting is on. Some apps only link an existing account by a verified
+email. Only turn it on if people can't change their own address, or turn it on just long enough for
+existing accounts to be linked: apps remember the link by `sub` afterwards. The Setup tab warns if
+profiles allow email changes); `groups` → `groups` (filtered per app, see above).
 
 `sub` is a random UUID per user, kept in `subjects.json`. It never changes for a person: renaming a
 user in the User Manager keeps it, deleting a user forgets it. **Back up the data folder** — losing

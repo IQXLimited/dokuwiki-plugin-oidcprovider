@@ -36,3 +36,6 @@ $conf['signin_delay'] = 1;
 
 // Whether "Don't ask again" starts ticked on the approval screen.
 $conf['consent_remember_default'] = 0;
+
+// Send email addresses to apps as verified (email_verified: true)
+$conf['email_verified'] = 0;

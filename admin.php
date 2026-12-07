@@ -174,6 +174,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
                 AccessPolicy::splitList($INPUT->post->str('extra_users'))), 'strlen'))),
             'groups_claim'              => $claim,
             'consent'                   => $INPUT->post->bool('consent'),
+            'pkce_optional'             => $type === AccessPolicy::TYPE_CONFIDENTIAL && !$INPUT->post->bool('pkce'),
         ];
 
         $errors = [];
@@ -757,6 +758,9 @@ class admin_plugin_oidcprovider extends AdminPlugin
         echo '<div class="oidc-field"><label class="oidc-check"><input type="checkbox" name="consent" value="1"'
             . (!empty($app['consent']) ? ' checked' : '') . '> ' . hsc($this->getLang('f_consent')) . '</label>'
             . '<small>' . hsc($this->getLang('f_consent_hint')) . '</small></div>';
+        echo '<div class="oidc-field" data-oidc-confidential-only><label class="oidc-check"><input type="checkbox" name="pkce" value="1"'
+            . (empty($app['pkce_optional']) ? ' checked' : '') . '> ' . hsc($this->getLang('f_pkce')) . '</label>'
+            . '<small>' . hsc($this->getLang('f_pkce_hint')) . '</small></div>';
         echo '</div></div>';
 
         echo '<div class="oidc-actions"><button type="submit" class="oidc-btn oidc-btn-primary">'
@@ -1174,7 +1178,25 @@ class admin_plugin_oidcprovider extends AdminPlugin
         }
 
         $checks[] = $this->checkClientIp();
+        if ($this->getConf('email_verified')) $checks[] = $this->checkEmailVerified();
         return $checks;
+    }
+
+    /**
+     * Email addresses are sent as verified: that's only safe if people can't change their own.
+     * (Apps that link accounts by verified email would otherwise let someone take over another
+     * person's account by setting their address.)
+     */
+    protected function checkEmailVerified(): array
+    {
+        /** @var \dokuwiki\Extension\AuthPlugin $auth */
+        global $auth;
+        $label = $this->getLang('chk_email');
+        // actionOK() covers disableactions and whether the backend allows profile changes at all
+        $canChange = $auth && $auth->canDo('modMail') && actionOK('profile');
+        return $canChange
+            ? [$label, 'warn', $this->getLang('email_changeable'), '']
+            : [$label, 'ok', hsc($this->getLang('email_fixed')), ''];
     }
 
     /**

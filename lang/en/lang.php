@@ -63,6 +63,9 @@ $lang['chk_perms']         = 'File permissions';
 $lang['chk_key']           = 'Signing key';
 $lang['chk_storage']       = 'Short-lived data store';
 $lang['chk_issuer']        = 'Issuer';
+$lang['chk_email']        = 'Verified email';
+$lang['email_fixed']      = 'Email addresses are sent as verified, and people cannot change their own.';
+$lang['email_changeable'] = 'Email addresses are sent as verified, but people can change their own in their wiki profile. Someone could put another person\'s address on their account and be signed in as them in apps that link accounts by email. Add <code>profile</code> to <em>disableactions</em>, or turn off <em>email_verified</em>.';
 $lang['chk_ip']            = 'Visitor addresses';
 $lang['chk_endpoint']      = 'Endpoint self-test';
 
@@ -298,6 +301,8 @@ $lang['err_action']             = 'Action failed: %s';
 
 // ── approval screen ──
 $lang['f_consent']              = 'Ask people to approve before they first sign in';
+$lang['f_pkce']        = 'Require PKCE';
+$lang['f_pkce_hint']   = 'Recommended. Turn off only for a web app that can\'t send PKCE; it must then sign in with its secret. Desktop and mobile apps always need PKCE.';
 $lang['f_consent_hint']         = 'Shows what the app will receive (name, email, groups…) with Allow / Cancel. People can tick '
     . '"don\'t ask again"; they are asked again if the app later wants more.';
 $lang['asks_approval']          = 'Asks for approval';

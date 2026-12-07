@@ -15,3 +15,4 @@ $meta['rate_limit'] = ['numeric', '_min' => 0];
 $meta['picture_url'] = ['string'];
 $meta['signin_delay'] = ['numeric', '_min' => 0, '_max' => 10];
 $meta['consent_remember_default'] = ['onoff'];
+$meta['email_verified'] = ['onoff'];

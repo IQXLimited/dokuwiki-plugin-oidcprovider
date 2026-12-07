@@ -77,11 +77,16 @@ class TokenService
         }
 
         $verifier = (string)($post['code_verifier'] ?? '');
-        if (!preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $verifier)) {
-            throw new OAuthError('invalid_grant', 'code_verifier is missing or malformed');
-        }
-        if (!hash_equals((string)$rec['code_challenge'], Jwt::b64(hash('sha256', $verifier, true)))) {
-            throw new OAuthError('invalid_grant', 'code_verifier does not match the code_challenge');
+        if ((string)$rec['code_challenge'] !== '') {
+            if (!preg_match('/^[A-Za-z0-9._~-]{43,128}$/', $verifier)) {
+                throw new OAuthError('invalid_grant', 'code_verifier is missing or malformed');
+            }
+            if (!hash_equals((string)$rec['code_challenge'], Jwt::b64(hash('sha256', $verifier, true)))) {
+                throw new OAuthError('invalid_grant', 'code_verifier does not match the code_challenge');
+            }
+        } elseif ($verifier !== '' || $client['type'] !== AccessPolicy::TYPE_CONFIDENTIAL) {
+            // no challenge was sent: only an app that proved itself with its secret gets here
+            throw new OAuthError('invalid_grant', 'code_verifier sent but no code_challenge was given');
         }
 
         [$info, $groups] = $this->userStillAllowed($client, $rec['user']);
@@ -320,7 +325,7 @@ class TokenService
         }
         if (in_array('email', $scope, true) && !empty($info['mail'])) {
             $claims['email'] = (string)$info['mail'];
-            $claims['email_verified'] = false;
+            $claims['email_verified'] = (bool)$this->h->getConf('email_verified');
         }
         if (in_array('groups', $scope, true)) {
             $claims['groups'] = AccessPolicy::groupsClaim($client, $groups, $this->h->getGroupsClaimPrefix());

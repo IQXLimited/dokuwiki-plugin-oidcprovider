@@ -137,3 +137,24 @@
         init();
     }
 })();
+
+/**
+ * App form: "Require PKCE" only applies to web apps (desktop and mobile apps always need it).
+ */
+(function () {
+    function sync(form) {
+        var type = form.querySelector('input[name="type"]:checked');
+        var isPublic = type && type.value === 'public';
+        form.querySelectorAll('[data-oidc-confidential-only]').forEach(function (el) {
+            el.hidden = !!isPublic;
+        });
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target.matches && e.target.matches('.plugin_oidcprovider input[name="type"]')) sync(e.target.form);
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.plugin_oidcprovider form').forEach(function (f) {
+            if (f.querySelector('input[name="type"]')) sync(f);
+        });
+    });
+})();

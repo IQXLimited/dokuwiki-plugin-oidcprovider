@@ -155,13 +155,17 @@ class ClientStore
     protected function clean(array $data): array
     {
         $out = [];
-        foreach (['name', 'type', 'redirect_uris', 'post_logout_redirect_uris', 'allowed_groups', 'extra_users', 'groups_claim', 'consent'] as $k) {
+        foreach (['name', 'type', 'redirect_uris', 'post_logout_redirect_uris', 'allowed_groups', 'extra_users', 'groups_claim', 'consent', 'pkce_optional'] as $k) {
             if (array_key_exists($k, $data)) $out[$k] = $data[$k];
         }
         foreach (['redirect_uris', 'post_logout_redirect_uris', 'allowed_groups', 'extra_users'] as $k) {
             if (isset($out[$k])) $out[$k] = array_values(array_map('strval', (array)$out[$k]));
         }
         if (isset($out['consent'])) $out['consent'] = (bool)$out['consent'];
+        // only an app with a secret may skip PKCE
+        if (isset($out['pkce_optional'])) {
+            $out['pkce_optional'] = (bool)$out['pkce_optional'] && ($out['type'] ?? '') === AccessPolicy::TYPE_CONFIDENTIAL;
+        }
         return $out;
     }
 

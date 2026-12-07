@@ -26,3 +26,4 @@ $lang['picture_url'] = 'Profile picture sent to apps (the <code>picture</code> c
 $lang['signin_delay'] = 'Seconds to show a short "Signing you in to …" page before returning to the app, so people see '
     . 'something happen. 0 sends them straight back. Not shown right after the approval screen, or for silent sign-ins.';
 $lang['consent_remember_default'] = 'On the approval screen, tick "Don\'t ask again" by default.';
+$lang['email_verified'] = 'Tell apps that email addresses are verified (email_verified). Some apps only link an existing account by email when it is. Only turn this on if the addresses on wiki accounts are trustworthy and people cannot change their own (the Setup tab checks).';

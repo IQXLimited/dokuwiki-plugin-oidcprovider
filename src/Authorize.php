@@ -121,11 +121,16 @@ class Authorize
         $scopes = array_values(array_intersect(self::SCOPES, preg_split('/ +/', trim($p['scope'] ?? '')) ?: []));
         if (!in_array('openid', $scopes, true)) $back('invalid_scope', 'The openid scope is required');
 
+        // PKCE: required, unless the app has a secret and is set not to require it.
+        // If an app sends it anyway, it is checked as usual.
         $challenge = $p['code_challenge'] ?? '';
-        if ($challenge === '' || ($p['code_challenge_method'] ?? '') !== 'S256') {
-            $back('invalid_request', 'PKCE is required: code_challenge with code_challenge_method=S256');
+        $pkceOptional = !empty($client['pkce_optional']) && $client['type'] === AccessPolicy::TYPE_CONFIDENTIAL;
+        if ($challenge !== '' || isset($p['code_challenge_method']) || !$pkceOptional) {
+            if ($challenge === '' || ($p['code_challenge_method'] ?? '') !== 'S256') {
+                $back('invalid_request', 'PKCE is required: code_challenge with code_challenge_method=S256');
+            }
+            if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $challenge)) $back('invalid_request', 'Malformed code_challenge');
         }
-        if (!preg_match('/^[A-Za-z0-9_-]{43}$/', $challenge)) $back('invalid_request', 'Malformed code_challenge');
 
         $nonce = $p['nonce'] ?? null;
         if ($nonce !== null && strlen($nonce) > 512) $back('invalid_request', 'nonce is too long');

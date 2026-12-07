@@ -88,12 +88,13 @@ class TokenService
             throw new OAuthError('invalid_grant', 'code_verifier sent but no code_challenge was given');
         }
 
-        // now use it up; of two requests racing with the same code, the loser revokes the winner's tokens
+        // now use it up. The "used" marker goes first, so a replay arriving at any moment from here
+        // on finds either the code (and loses the race below) or the marker; either way it revokes.
+        $this->store->put('code_used', $code, ['user' => $rec['user']], 600);
         if ($this->store->take('code', $code) === null) {
             $this->revokeReplayed($client, $family, (string)$rec['user'], 'code used twice at once — tokens revoked');
             throw new OAuthError('invalid_grant', 'The code is invalid, expired or already used');
         }
-        $this->store->put('code_used', $code, ['user' => $rec['user']], 600);
 
         $sub = (string)($rec['sub'] ?? $this->h->getSubjectStore()->forUser($rec['user']));
         $created = (float)($rec['iat'] ?? 0);
@@ -138,12 +139,12 @@ class TokenService
             $scope = array_values(array_intersect($rec['scope'], $asked));
         }
 
-        // use it up; two requests racing with the same token count as a reuse
+        // use it up (marker first, as for codes); two requests racing with the same token count as a reuse
+        $this->store->put('refresh_used', $token, ['family' => $rec['family'], 'user' => $rec['user']], self::REFRESH_TTL);
         if ($this->store->take('refresh', $token) === null) {
             $this->revokeReplayed($client, $rec['family'], (string)$rec['user'], 'refresh token used twice at once — sign-in revoked');
             throw new OAuthError('invalid_grant', 'The refresh token is invalid, expired or revoked');
         }
-        $this->store->put('refresh_used', $token, ['family' => $rec['family'], 'user' => $rec['user']], self::REFRESH_TTL);
 
         $fam = $this->liveFamily($rec['family']);
         if ($fam === null) throw new OAuthError('invalid_grant', 'The refresh token is invalid, expired or revoked');

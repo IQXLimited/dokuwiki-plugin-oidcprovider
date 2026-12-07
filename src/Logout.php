@@ -50,7 +50,7 @@ class Logout
         // where to go afterwards: only a registered address
         $return = $input->str('post_logout_redirect_uri');
         $state = $input->has('state') ? $input->str('state') : null;
-        $returnOk = $return !== '' && $client !== null
+        $returnOk = $return !== '' && $client !== null && !empty($client['enabled'])
             && in_array($return, (array)($client['post_logout_redirect_uris'] ?? []), true);
 
         // ask first unless the hint proves the request comes from the signed-in person's app session

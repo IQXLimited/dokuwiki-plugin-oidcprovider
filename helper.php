@@ -7,6 +7,9 @@ use dokuwiki\plugin\oidcprovider\src\ConsentStore;
 use dokuwiki\plugin\oidcprovider\src\ShortStore;
 use dokuwiki\plugin\oidcprovider\src\SubjectStore;
 
+// only run inside DokuWiki (opened directly, this file would just print an error with server paths)
+if (!defined('DOKU_INC')) die();
+
 /**
  * OpenID Connect Provider — shared helper
  *
@@ -105,7 +108,10 @@ class helper_plugin_oidcprovider extends Plugin
     public function writePrivateFile(string $file, string $content): bool
     {
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, $content) === false) return false;
+        $mask = umask(0077);        // private from the moment it exists
+        $ok = @file_put_contents($tmp, $content) !== false;
+        umask($mask);
+        if (!$ok) return false;
         @chmod($tmp, 0600);
         if (!@rename($tmp, $file)) {
             @unlink($tmp);
@@ -242,6 +248,18 @@ class helper_plugin_oidcprovider extends Plugin
     }
 
     /**
+     * The rate-limit bucket for an address: IPv4 addresses on their own, IPv6 by /64 (one home or
+     * server connection usually gets a whole /64, so per address would be no limit at all).
+     */
+    public static function rateBucket(string $ip): string
+    {
+        if (strpos($ip, ':') === false) return $ip;
+        $bin = @inet_pton($ip);
+        if ($bin === false || strlen($bin) !== 16) return $ip;
+        return inet_ntop(substr($bin, 0, 8) . str_repeat("\0", 8)) . '/64';
+    }
+
+    /**
      * Count this request against the per-IP limit for an endpoint. True if over the limit.
      * Fails open: if the short-lived store is unavailable, nothing is limited here (the endpoint
      * itself will report the store problem).
@@ -250,7 +268,7 @@ class helper_plugin_oidcprovider extends Plugin
     {
         $limit = (int)$this->getConf('rate_limit');
         if ($limit <= 0) return false;
-        $ip = clientIP(true);
+        $ip = self::rateBucket(clientIP(true));
         try {
             $n = $this->getShortStore()->hit('rate', $route . '|' . $ip, 60);
         } catch (\Throwable $e) {
@@ -319,6 +337,25 @@ class helper_plugin_oidcprovider extends Plugin
     }
 
     /**
+     * Record an error that anyone can cause without signing in, at most once a minute per $key, so
+     * a flood of junk requests can't push the real sign-in history out of the log. Free text is
+     * cut short.
+     */
+    public function auditNoise(string $key, array $fields): void
+    {
+        try {
+            if ($this->getShortStore()->hit('audit_noise', $key, 60) > 1) return;
+        } catch (\Throwable $e) {
+            return;
+        }
+        if (isset($fields['detail'])) {
+            $d = (string)$fields['detail'];
+            $fields['detail'] = (strlen($d) > 120 ? substr($d, 0, 120) . '…' : $d) . ' (repeats in the next minute not logged)';
+        }
+        $this->audit('error', $fields);
+    }
+
+    /**
      * Groups that currently have members, if the auth backend can list them. Null if it can't.
      *
      * @return string[]|null
@@ -365,17 +402,23 @@ class helper_plugin_oidcprovider extends Plugin
         return $this->writePrivateFile("$dir/keys/keys.json", json_encode(array_values($keys), JSON_PRETTY_PRINT));
     }
 
+    /** Marker file written when the Setup check could read the data folder over the web */
+    public const EXPOSED_MARKER = 'EXPOSED-do-not-sign';
+
     /**
-     * The active signing key: ['kid' => string, 'pem' => string], or null if none yet.
+     * The active signing key: ['kid' => string, 'pem' => string, 'file' => string], or null if
+     * none yet. Also null while the data folder is known to be readable from the web: then the
+     * key may be in someone else's hands, so nothing is signed with it until that is fixed.
      */
     public function getActiveKey(): ?array
     {
         $dir = $this->getDataDir();
+        if ($dir === null || is_file("$dir/" . self::EXPOSED_MARKER)) return null;
         foreach ($this->readKeyIndex() as $k) {
             if (($k['status'] ?? '') !== 'active') continue;
             $pem = @file_get_contents("$dir/keys/" . basename($k['file']));
             if ($pem === false) return null;
-            return ['kid' => $k['kid'], 'pem' => $pem];
+            return ['kid' => $k['kid'], 'pem' => $pem, 'file' => basename($k['file'])];
         }
         return null;
     }
@@ -401,7 +444,9 @@ class helper_plugin_oidcprovider extends Plugin
 
         $jwk = $this->publicJwkFromPem($pem);
         $kid = $jwk['kid'];
-        if (!$this->writePrivateFile("$dir/keys/$kid.pem", $pem)) throw new RuntimeException('Cannot write the key file.');
+        // a random file name: the key ID is public (JWKS), so it mustn't be enough to find the file
+        $file = bin2hex(random_bytes(16)) . '.pem';
+        if (!$this->writePrivateFile("$dir/keys/$file", $pem)) throw new RuntimeException('Cannot write the key file.');
 
         $now  = time();
         $keys = [];
@@ -417,7 +462,7 @@ class helper_plugin_oidcprovider extends Plugin
             }
             $keys[] = $k;
         }
-        $keys[] = ['kid' => $kid, 'file' => "$kid.pem", 'created' => $now, 'status' => 'active'];
+        $keys[] = ['kid' => $kid, 'file' => $file, 'created' => $now, 'status' => 'active'];
         if (!$this->writeKeyIndex($keys)) throw new RuntimeException('Cannot write the key index.');
 
         return $kid;

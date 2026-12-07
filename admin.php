@@ -6,6 +6,9 @@ use dokuwiki\plugin\oidcprovider\src\AccessManager;
 use dokuwiki\plugin\oidcprovider\src\AccessPolicy;
 use dokuwiki\plugin\oidcprovider\src\Metrics;
 
+// only run inside DokuWiki (opened directly, this file would just print an error with server paths)
+if (!defined('DOKU_INC')) die();
+
 /**
  * OpenID Connect Provider — admin page (Admin → Single Sign-On)
  *
@@ -78,6 +81,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
             switch ($INPUT->post->str('oidcprovider_action')) {
                 case 'generate_key':
                     $kid = $this->helper->generateKey();
+                    if ($dir = $this->helper->getDataDir()) $this->checkDataDirPrivacy($dir);   // fail closed early
                     msg(sprintf($this->getLang('key_generated'), hsc($kid)), 1);
                     $this->redirect(['tab' => 'setup']);
                     break;
@@ -125,6 +129,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
 
                 case 'forget_consents':
                     $this->helper->getConsentStore()->forgetApp($id);
+                    $this->helper->getClientStore()->revokeSignIns($id);     // and ask again now, not in 30 days
                     msg($this->getLang('consents_forgotten'), 1);
                     $this->redirect(['app' => $id]);
                     break;
@@ -841,7 +846,8 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $pages = max(1, (int)ceil($list['total'] / self::PER_PAGE_PEOPLE));
         $keep = ['tab' => 'access', 'for' => $for, 'q' => $q, 'scope' => $scope === 'with' ? '' : $scope];
 
-        echo '<p class="oidc-muted">' . sprintf(hsc($this->getLang('access_intro')), '<code>' . hsc($prefix) . '</code>') . '</p>';
+        echo '<p class="oidc-muted">' . ($prefix === '' ? hsc($this->getLang('access_no_prefix'))
+            : sprintf(hsc($this->getLang('access_intro')), '<code>' . hsc($prefix) . '</code>')) . '</p>';
         if (!$editable) echo '<div class="oidc-callout oidc-callout-warn">' . hsc($this->getLang('access_readonly')) . '</div>';
 
         // app picker
@@ -881,7 +887,8 @@ class admin_plugin_oidcprovider extends AdminPlugin
 
         if (!$cols) {
             echo '<div class="oidc-card oidc-empty"><p><b>' . hsc($this->getLang('access_no_groups')) . '</b></p><p class="oidc-muted">'
-                . sprintf(hsc($this->getLang('access_no_groups_hint')), hsc($prefix)) . '</p></div>';
+                . ($prefix === '' ? hsc($this->getLang('access_no_prefix'))
+                    : sprintf(hsc($this->getLang('access_no_groups_hint')), hsc($prefix))) . '</p></div>';
             return;
         }
 
@@ -1149,7 +1156,7 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $key = $dir === null ? null : $h->getActiveKey();
         $created = '';
         if ($key) {
-            $file = "$dir/keys/{$key['kid']}.pem";
+            $file = "$dir/keys/" . basename((string)($key['file'] ?? $key['kid'] . '.pem'));
             $created = is_file($file) ? dformat(filemtime($file)) : '?';
         }
         $checks[] = [$this->getLang('chk_key'), $key ? 'ok' : 'fail',
@@ -1249,9 +1256,13 @@ class admin_plugin_oidcprovider extends AdminPlugin
         $http = new DokuHTTPClient();
         $http->timeout = 5;
         $body = $http->get($origin . str_replace(DIRECTORY_SEPARATOR, '/', $rel) . '/webcheck.txt');
+        $marker = "$dir/" . helper_plugin_oidcprovider::EXPOSED_MARKER;
         if ($body !== false && trim($body) === 'oidcprovider-probe') {
+            // fail closed: no tokens are signed until this check passes again (the key must be rotated)
+            @file_put_contents($marker, 'The data folder was readable from the web on ' . date('c') . "\n");
             return [$label, 'fail', hsc($this->getLang('datadir_inside_open')), ''];
         }
+        if (is_file($marker)) @unlink($marker);
         return [$label, 'warn', hsc($this->getLang('datadir_inside_blocked')), ''];
     }
 

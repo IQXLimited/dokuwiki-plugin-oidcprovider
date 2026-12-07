@@ -43,7 +43,9 @@ class JsonFile
      */
     public function modify(callable $change): void
     {
+        $mask = umask(0077);
         $lock = fopen($this->file . '.lock', 'c');
+        umask($mask);
         if ($lock === false || !flock($lock, LOCK_EX)) {
             throw new \RuntimeException('Could not lock ' . basename($this->file));
         }

@@ -36,13 +36,33 @@ class AccessManager
     }
 
     /**
-     * May this group be managed here?
+     * May this group be managed here? Only groups starting with the app-group prefix (so nothing
+     * at all when the prefix is empty), and never the wiki's admin, manager or default groups.
      */
     public function isAppGroup(string $group): bool
     {
-        return $group !== '' && ($this->prefix === '' || strpos($group, $this->prefix) === 0)
+        return $group !== '' && $this->prefix !== '' && strpos($group, $this->prefix) === 0
             && $this->auth->cleanGroup($group) === $group
-            && preg_match('/^[A-Za-z0-9_.-]+$/', $group);
+            && preg_match('/^[A-Za-z0-9_.-]+$/', $group)
+            && !in_array($group, self::protectedGroups(), true);
+    }
+
+    /**
+     * Groups that give wiki-wide rights: superuser, manager and the default group.
+     *
+     * @return string[]
+     */
+    public static function protectedGroups(): array
+    {
+        global $conf;
+        $out = [(string)($conf['defaultgroup'] ?? 'user')];
+        foreach (['superuser', 'manager'] as $k) {
+            foreach (explode(',', (string)($conf[$k] ?? '')) as $item) {
+                $item = trim($item);
+                if ($item !== '' && $item[0] === '@') $out[] = substr($item, 1);
+            }
+        }
+        return $out;
     }
 
     /**
@@ -56,7 +76,7 @@ class AccessManager
     {
         $cols = [];
         foreach ((array)$wikiGroups as $g) {
-            if ($this->prefix !== '' && $this->isAppGroup($g)) $cols[$g] = [];
+            if ($this->isAppGroup($g)) $cols[$g] = [];
         }
         foreach ($apps as $app) {
             foreach ($app['allowed_groups'] as $g) {

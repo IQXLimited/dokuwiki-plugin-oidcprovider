@@ -28,15 +28,18 @@ class AccessPolicy
      * - http only on a loopback host (localhost, 127.0.0.1, [::1]) — local development and desktop apps
      * - public (desktop/mobile) apps may also use a private-use scheme in reverse-domain form,
      *   e.g. com.example.app:/callback (RFC 8252 §7.1)
-     * - never: fragments, credentials in the URL, wildcards, whitespace
+     * - never: fragments, credentials in the URL, wildcards, whitespace, backslashes, control or
+     *   non-ASCII characters (browsers read https://evil.com\.good.com/ as a link to evil.com),
+     *   or a port outside 1-65535
      *
      * @return string|null null if valid, otherwise an error key (see lang file, prefix redirect_)
      */
     public static function validateRedirectUri(string $uri, string $type): ?string
     {
-        if ($uri === '' || strlen($uri) > 2000 || preg_match('/[\s*<>"]/', $uri)) return 'redirect_invalid';
+        if ($uri === '' || strlen($uri) > 2000 || preg_match('/[\s*<>"\\\\\x00-\x1f\x7f-\xff]/', $uri)) return 'redirect_invalid';
         $p = parse_url($uri);
         if ($p === false || empty($p['scheme'])) return 'redirect_invalid';
+        if (isset($p['port']) && ($p['port'] < 1 || $p['port'] > 65535)) return 'redirect_invalid';
         if (isset($p['fragment']) || strpos($uri, '#') !== false) return 'redirect_fragment';
         if (isset($p['user']) || isset($p['pass'])) return 'redirect_invalid';
 
@@ -73,7 +76,8 @@ class AccessPolicy
         if ($type !== self::TYPE_PUBLIC) return false;
 
         $strip = static function (string $u): ?string {
-            if (!preg_match('#^http://(127\.0\.0\.1|\[::1\])(:\d{1,5})?(/.*)?$#', $u, $m)) return null;
+            if (!preg_match('#^http://(127\.0\.0\.1|\[::1\])(?::(\d{1,5}))?(/[^\x00-\x20\x7f-\xff\\\\]*)?\z#', $u, $m)) return null;
+            if (($m[2] ?? '') !== '' && ((int)$m[2] < 1 || (int)$m[2] > 65535)) return null;
             return 'http://' . $m[1] . ($m[3] ?? '');
         };
         $want = $strip($uri);

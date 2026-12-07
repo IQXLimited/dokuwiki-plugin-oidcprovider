@@ -59,16 +59,15 @@ class TokenService
     {
         $code = (string)($post['code'] ?? '');
         if ($code === '') throw new OAuthError('invalid_request', 'code is missing');
+        $family = self::familyFor($code);
 
-        $rec = $this->store->take('code', $code);
+        // Check everything before using the code up, so a request that fails (wrong app, wrong
+        // redirect_uri, wrong verifier) can't destroy someone else's code.
+        $rec = $this->store->get('code', $code);
         if ($rec === null) {
             // a replayed code: whatever was issued for it is compromised
             $used = $this->store->get('code_used', $code);
-            if ($used !== null) {
-                $this->revokeFamily((string)$used['family']);
-                $this->h->audit('error', ['client' => $client['id'], 'client_name' => $client['name'],
-                    'user' => (string)($used['user'] ?? ''), 'detail' => 'code reused — tokens revoked']);
-            }
+            if ($used !== null) $this->revokeReplayed($client, $family, (string)($used['user'] ?? ''), 'code reused — tokens revoked');
             throw new OAuthError('invalid_grant', 'The code is invalid, expired or already used');
         }
         if ($rec['client_id'] !== $client['id']) throw new OAuthError('invalid_grant', 'The code was issued to another app');
@@ -89,15 +88,24 @@ class TokenService
             throw new OAuthError('invalid_grant', 'code_verifier sent but no code_challenge was given');
         }
 
-        [$info, $groups] = $this->userStillAllowed($client, $rec['user']);
+        // now use it up. The "used" marker goes first, so a replay arriving at any moment from here
+        // on finds either the code (and loses the race below) or the marker; either way it revokes.
+        $this->store->put('code_used', $code, ['user' => $rec['user']], 600);
+        if ($this->store->take('code', $code) === null) {
+            $this->revokeReplayed($client, $family, (string)$rec['user'], 'code used twice at once — tokens revoked');
+            throw new OAuthError('invalid_grant', 'The code is invalid, expired or already used');
+        }
+
+        $sub = (string)($rec['sub'] ?? $this->h->getSubjectStore()->forUser($rec['user']));
+        $created = (float)($rec['iat'] ?? 0);
+        $user = $this->currentUser($client, $sub, $created);
+        [$info, $groups] = $this->userStillAllowed($client, $user);
 
         $offline = in_array('offline_access', $rec['scope'], true);
-        $family = Authorize::randomToken();
-        $this->store->put('family', $family, ['client_id' => $client['id'], 'user' => $rec['user']],
-            $offline ? self::REFRESH_TTL : self::ACCESS_TTL + 60);
-        $this->store->put('code_used', $code, ['family' => $family, 'user' => $rec['user']], 600);
+        $this->store->put('family', $family, ['client_id' => $client['id'], 'user' => $user, 'sub' => $sub,
+            'created' => $created], $offline ? self::REFRESH_TTL : self::ACCESS_TTL + 60);
 
-        return $this->issue($client, $rec['user'], $info, $groups, $rec['scope'], $family,
+        return $this->issue($client, $user, $sub, $info, $groups, $rec['scope'], $family,
             $rec['nonce'] ?? null, $rec['auth_time'] ?? null, $offline);
     }
 
@@ -106,26 +114,24 @@ class TokenService
         $token = (string)($post['refresh_token'] ?? '');
         if ($token === '') throw new OAuthError('invalid_request', 'refresh_token is missing');
 
-        $rec = $this->store->take('refresh', $token);
+        $rec = $this->store->get('refresh', $token);
         if ($rec === null) {
             $used = $this->store->get('refresh_used', $token);
             if ($used !== null) {
                 // an old, already-replaced refresh token: assume it was stolen
-                $this->revokeFamily((string)$used['family']);
-                $this->h->audit('error', ['client' => $client['id'], 'client_name' => $client['name'],
-                    'user' => (string)($used['user'] ?? ''), 'detail' => 'old refresh token reused — sign-in revoked']);
+                $this->revokeReplayed($client, (string)$used['family'], (string)($used['user'] ?? ''),
+                    'old refresh token reused — sign-in revoked');
             }
             throw new OAuthError('invalid_grant', 'The refresh token is invalid, expired or revoked');
         }
         if ($rec['client_id'] !== $client['id']) {
+            // another app holds this app's refresh token: it has leaked
+            $this->store->delete('refresh', $token);
             $this->revokeFamily($rec['family']);
             throw new OAuthError('invalid_grant', 'The refresh token was issued to another app');
         }
-        if (!$this->familyAlive($rec['family'])) {
-            throw new OAuthError('invalid_grant', 'The refresh token is invalid, expired or revoked');
-        }
 
-        // a refresh may narrow the scope, never widen it
+        // a refresh may narrow the scope, never widen it (checked before the token is used up)
         $scope = $rec['scope'];
         if (isset($post['scope']) && trim($post['scope']) !== '') {
             $asked = preg_split('/ +/', trim($post['scope']));
@@ -133,8 +139,20 @@ class TokenService
             $scope = array_values(array_intersect($rec['scope'], $asked));
         }
 
+        // use it up (marker first, as for codes); two requests racing with the same token count as a reuse
+        $this->store->put('refresh_used', $token, ['family' => $rec['family'], 'user' => $rec['user']], self::REFRESH_TTL);
+        if ($this->store->take('refresh', $token) === null) {
+            $this->revokeReplayed($client, $rec['family'], (string)$rec['user'], 'refresh token used twice at once — sign-in revoked');
+            throw new OAuthError('invalid_grant', 'The refresh token is invalid, expired or revoked');
+        }
+
+        $fam = $this->liveFamily($rec['family']);
+        if ($fam === null) throw new OAuthError('invalid_grant', 'The refresh token is invalid, expired or revoked');
+
         try {
-            [$info, $groups] = $this->userStillAllowed($client, $rec['user']);
+            $sub = (string)($rec['sub'] ?? $fam['sub'] ?? $this->h->getSubjectStore()->forUser($rec['user']));
+            $user = $this->currentUser($client, $sub, (float)($fam['created'] ?? 0));
+            [$info, $groups] = $this->userStillAllowed($client, $user);
         } catch (OAuthError $e) {
             $this->revokeFamily($rec['family']);
             $this->h->audit('denied', ['client' => $client['id'], 'client_name' => $client['name'],
@@ -142,11 +160,12 @@ class TokenService
             throw $e;
         }
 
-        $this->store->put('refresh_used', $token, ['family' => $rec['family'], 'user' => $rec['user']], self::REFRESH_TTL);
-        $this->store->put('family', $rec['family'], ['client_id' => $client['id'], 'user' => $rec['user']],
-            self::REFRESH_TTL);
+        // keep the sign-in alive (sliding expiry); a revocation made meanwhile still wins (see liveFamily)
+        $this->store->put('family', $rec['family'], ['client_id' => $client['id'], 'user' => $user, 'sub' => $sub,
+            'created' => (float)($fam['created'] ?? 0)], self::REFRESH_TTL);
 
-        return $this->issue($client, $rec['user'], $info, $groups, $scope, $rec['family'], null,
+        // The new refresh token keeps the original scope (RFC 6749 §6): narrowing applies to this response only.
+        return $this->issue($client, $user, $sub, $info, $groups, $scope, $rec['family'], null,
             $rec['auth_time'] ?? null, true, $rec['scope']);
     }
 
@@ -156,13 +175,13 @@ class TokenService
      * @param string[]      $scope        scope of this response
      * @param string[]|null $refreshScope scope the new refresh token carries (default: $scope)
      */
-    protected function issue(array $client, string $user, array $info, array $groups, array $scope, string $family,
+    protected function issue(array $client, string $user, string $sub, array $info, array $groups, array $scope, string $family,
                              ?string $nonce, ?int $authTime, bool $withRefresh, ?array $refreshScope = null): array
     {
         $now = time();
         $access = Authorize::randomToken();
         $this->store->put('access', $access, [
-            'client_id' => $client['id'], 'user' => $user, 'scope' => $scope, 'family' => $family,
+            'client_id' => $client['id'], 'user' => $user, 'sub' => $sub, 'scope' => $scope, 'family' => $family,
         ], self::ACCESS_TTL);
 
         $key = $this->h->getActiveKey();
@@ -178,7 +197,7 @@ class TokenService
                 'nonce'     => $nonce,
             ], static fn($v) => $v !== null)
             + ['at_hash' => Jwt::halfHash($access)]
-            + $this->userClaims($client, $user, $info, $groups, $scope);
+            + $this->userClaims($client, $user, $sub, $info, $groups, $scope);
 
         $out = [
             'access_token' => $access,
@@ -190,7 +209,7 @@ class TokenService
         if ($withRefresh) {
             $refresh = Authorize::randomToken();
             $this->store->put('refresh', $refresh, [
-                'client_id' => $client['id'], 'user' => $user, 'scope' => $refreshScope ?? $scope,
+                'client_id' => $client['id'], 'user' => $user, 'sub' => $sub, 'scope' => $refreshScope ?? $scope,
                 'family' => $family, 'auth_time' => $authTime,
             ], self::REFRESH_TTL);
             $out['refresh_token'] = $refresh;
@@ -214,15 +233,18 @@ class TokenService
         }
 
         $rec = $this->store->get('access', $token);
-        if ($rec === null || !$this->familyAlive($rec['family'])) throw $fail('The access token is invalid or expired');
+        $fam = $rec === null ? null : $this->liveFamily((string)$rec['family']);
+        if ($fam === null) throw $fail('The access token is invalid or expired');
         $client = $this->h->getClientStore()->get($rec['client_id']);
         if ($client === null || empty($client['enabled'])) throw $fail('The app is no longer enabled');
         try {
-            [$info, $groups] = $this->userStillAllowed($client, $rec['user']);
+            $sub = (string)($rec['sub'] ?? $fam['sub'] ?? $this->h->getSubjectStore()->forUser($rec['user']));
+            $user = $this->currentUser($client, $sub, (float)($fam['created'] ?? 0));
+            [$info, $groups] = $this->userStillAllowed($client, $user);
         } catch (OAuthError $e) {
             throw $fail($e->getMessage());
         }
-        return $this->userClaims($client, $rec['user'], $info, $groups, $rec['scope']);
+        return $this->userClaims($client, $user, $sub, $info, $groups, $rec['scope']);
     }
 
     // ── /revoke (RFC 7009) ────────────────────────────────────────────────────
@@ -278,14 +300,21 @@ class TokenService
             $basic !== null ? ['WWW-Authenticate' => 'Basic realm="oidcprovider"'] : []);
 
         $client = $id === '' ? null : $this->h->getClientStore()->get($id);
-        if ($client === null || empty($client['enabled'])) throw $fail();
+        $refuse = function (string $why) use ($client, $fail) {
+            $this->h->auditNoise('client|' . ($client['id'] ?? '?'), array_filter([
+                'client' => $client['id'] ?? '', 'client_name' => $client['name'] ?? '',
+                'detail' => 'app authentication failed: ' . $why], 'strlen'));
+            return $fail();
+        };
+        if ($client === null) throw $refuse('unknown client_id');
+        if (empty($client['enabled'])) throw $refuse('app disabled');
 
         if ($client['type'] === AccessPolicy::TYPE_CONFIDENTIAL) {
             if ($secret === null || $secret === '' || !$this->h->getClientStore()->verifySecret($client, $secret)) {
-                throw $fail();
+                throw $refuse($secret === null || $secret === '' ? 'no secret' : 'wrong secret');
             }
         } elseif ($secret !== null && $secret !== '') {
-            throw $fail();      // public apps have no secret; sending one means a misconfiguration
+            throw $refuse('a secret was sent for an app without one');   // a misconfiguration
         }
         return $client;
     }
@@ -314,9 +343,9 @@ class TokenService
      *
      * @param string[] $scope
      */
-    protected function userClaims(array $client, string $user, array $info, array $groups, array $scope): array
+    protected function userClaims(array $client, string $user, string $sub, array $info, array $groups, array $scope): array
     {
-        $claims = ['sub' => $this->h->getSubjectStore()->forUser($user)];
+        $claims = ['sub' => $sub];
         if (in_array('profile', $scope, true)) {
             $claims['name'] = (string)($info['name'] ?? $user);
             $claims['preferred_username'] = $user;
@@ -333,14 +362,70 @@ class TokenService
         return $claims;
     }
 
-    protected function familyAlive(string $family): bool
+    /**
+     * The family ("sign-in") record, unless it has expired or been revoked.
+     */
+    protected function liveFamily(string $family): ?array
     {
-        return $family !== '' && $this->store->get('family', $family) !== null;
+        if ($family === '' || $this->store->get('family_revoked', $family) !== null) return null;
+        return $this->store->get('family', $family);
     }
 
+    /**
+     * Revoke a sign-in: every refresh and access token issued in it stops working.
+     *
+     * A separate "revoked" marker is written rather than deleting the record, so a refresh that
+     * is in progress at the same moment (and writes the family record back) can't undo it.
+     */
     protected function revokeFamily(string $family): void
     {
-        if ($family !== '') $this->store->delete('family', $family);
+        if ($family === '') return;
+        $this->store->put('family_revoked', $family, ['t' => time()], self::REFRESH_TTL);
+        $this->store->delete('family', $family);
+    }
+
+    protected function revokeReplayed(array $client, string $family, string $user, string $detail): void
+    {
+        $this->revokeFamily($family);
+        $this->h->audit('error', array_filter(['client' => $client['id'], 'client_name' => $client['name'],
+            'user' => $user, 'detail' => $detail], 'strlen'));
+    }
+
+    /**
+     * The sign-in started by a code gets an ID derived from the code, so a request that replays
+     * the code (even at the same moment) knows which sign-in to revoke.
+     */
+    public static function familyFor(string $code): string
+    {
+        return Jwt::b64(hash('sha256', "family\0" . $code, true));
+    }
+
+    /**
+     * Who the tokens of a sign-in belong to now.
+     *
+     * Tokens are tied to the person's subject ID, not their username: a renamed user keeps their
+     * tokens, and a new account that reuses a deleted (or renamed) user's name doesn't get them.
+     * Also refused: sign-ins started before the app was disabled, got a new secret or had its
+     * approvals reset, or before the user lost a group that gave them access to this app.
+     *
+     * Records from older versions carry no subject ID; for those it is looked up from the username
+     * (the old behaviour) until they expire.
+     *
+     * @param float $created when the sign-in started (0 for sign-ins from older versions)
+     * @throws OAuthError
+     */
+    protected function currentUser(array $client, string $sub, float $created): string
+    {
+        $user = $this->h->getSubjectStore()->userFor($sub);
+        if ($user === null) throw new OAuthError('invalid_grant', 'The user no longer exists');
+        if ($created < (float)($client['revoked_before'] ?? 0)) {
+            throw new OAuthError('invalid_grant', 'The app has revoked its earlier sign-ins');
+        }
+        $nbf = $this->store->get('user_revoked', $sub . '|' . $client['id']);
+        if ($nbf !== null && $created < (float)($nbf['t'] ?? 0)) {
+            throw new OAuthError('invalid_grant', "The user's access has changed since this sign-in");
+        }
+        return $user;
     }
 
     /**

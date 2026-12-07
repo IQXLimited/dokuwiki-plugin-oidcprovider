@@ -73,7 +73,7 @@ $lang['datadir_none']      = 'No usable data folder. Set one in Configuration Se
 $lang['datadir_backup']    = 'Include this folder in backups: it holds the signing keys, the apps and everyone\'s permanent IDs.';
 $lang['datadir_outside']   = 'Outside the web root.';
 $lang['datadir_inside_blocked'] = 'Inside the web root, but not reachable from the web (checked). Moving it outside the web root is still recommended.';
-$lang['datadir_inside_open']    = 'Inside the web root AND reachable from the web — keys and app secrets are exposed. Move it (data_dir setting) or block it in the web server immediately.';
+$lang['datadir_inside_open']    = 'Inside the web root AND reachable from the web — keys and app secrets are exposed. Sign-ins are stopped until this is fixed. Move it (data_dir setting) or block it in the web server, then open this tab again, generate a new key and issue new app secrets.';
 $lang['datadir_unknown']   = 'Could not tell whether it is inside the web root.';
 $lang['perms_ok']          = 'Data folder and keys are private to the web server user.';
 $lang['perms_open']        = 'Readable by other users on the server: %s. Set the folder to 700 and files to 600.';
@@ -166,13 +166,13 @@ $lang['secret_once']        = 'Copy the client secret now — it is not stored a
 $lang['secret_hidden']      = '(shown once when issued — use "New secret" below if it was lost)';
 $lang['secret_none']        = 'none (desktop/mobile app, signs in with PKCE)';
 $lang['secret_new']         = 'New secret';
-$lang['secret_confirm']     = 'Yes, replace the secret — the current one stops working immediately';
+$lang['secret_confirm']     = 'Yes, replace the secret — the current one stops working immediately, and everyone signed in to the app must sign in again';
 $lang['secret_created']     = 'Current secret issued %s.';
-$lang['secret_regenerated'] = 'New client secret issued. Update the app with it.';
+$lang['secret_regenerated'] = 'New client secret issued. Update the app with it. Everyone signed in to the app will need to sign in again.';
 $lang['app_enable']         = 'Enable';
 $lang['app_disable']        = 'Disable';
 $lang['app_enable_hint']    = 'Let people sign in to this app again.';
-$lang['app_disable_hint']   = 'Stop all sign-ins and end existing sessions at their next refresh, keeping the settings.';
+$lang['app_disable_hint']   = 'Stop all sign-ins and end every existing session for good (enabling it again won\'t bring them back), keeping the settings.';
 $lang['app_is_disabled']    = 'This app is disabled: nobody can sign in to it.';
 $lang['app_delete']         = 'Delete app';
 $lang['delete_confirm']     = 'Yes, delete this app — it can\'t be undone, and the app will stop working';
@@ -219,6 +219,7 @@ $lang['access_saved']       = 'Access updated for %d people.';
 $lang['access_nochange']    = 'Nothing changed.';
 $lang['access_no_groups']   = 'No app groups yet.';
 $lang['access_no_groups_hint'] = 'Name groups such as %1$smyapp in an app\'s allowed groups, or create one with the bulk tool above.';
+$lang['access_no_prefix']   = 'The Access tab only manages groups that start with the app-group prefix (setting groups_claim_prefix), and that setting is empty. Set it (for example to app_) to manage access here.';
 $lang['access_none_found']  = 'Nobody matches.';
 $lang['access_none_with']   = 'Nobody has access yet.';
 $lang['access_none_with_hint'] = 'Search for someone above to give them access, or use the bulk tool.';
@@ -277,6 +278,16 @@ $lang['authz_denied_title']     = 'No access';
 $lang['authz_denied']           = 'You don\'t have access to %s with the wiki account %s. If you think you should, '
     . 'ask a wiki administrator.';
 $lang['authz_no_user']          = 'Your wiki account could not be found.';
+$lang['authz_method']           = 'Sign-in requests must use GET or POST.';
+$lang['authz_repeated']         = 'The app that sent you here gave a sign-in setting twice, so the sign-in was stopped. '
+    . 'Please let the app\'s owner know.';
+$lang['authz_too_long']         = 'The app that sent you here sent a sign-in request that is far too long, so it was '
+    . 'stopped. Please let the app\'s owner know.';
+$lang['reauth_title']           = 'Sign in again?';
+$lang['reauth_intro']           = '%1$s asks you to sign in to %2$s again before continuing. You are signed in as %3$s; '
+    . 'continuing signs you out and shows the login page.';
+$lang['reauth_continue']        = 'Sign in again';
+$lang['reauth_cancel']          = 'Cancel';
 
 // ── sign-out pages ──
 $lang['logout_confirm_title']   = 'Sign out?';
@@ -317,7 +328,7 @@ $lang['col_sub']         = 'ID (sub)';
 $lang['consents_title']         = 'Saved approvals';
 $lang['consents_count']         = '%d people have approved this app and won\'t be asked again.';
 $lang['consents_forget']        = 'Ask everyone again';
-$lang['consents_forgotten']     = 'Saved approvals cleared: everyone will be asked again at their next sign-in.';
+$lang['consents_forgotten']     = 'Saved approvals cleared and existing sessions ended: everyone will be asked again when they next sign in.';
 $lang['consent_title']          = 'Sign in to %s';
 $lang['consent_intro']          = '%s would like to:';
 $lang['consent_openid']         = 'Know who you are';

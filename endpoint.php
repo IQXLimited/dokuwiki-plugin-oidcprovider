@@ -20,6 +20,15 @@ if (!in_array($route, OIDCPROVIDER_SESSION_ROUTES, true) && !defined('NOSESSION'
     define('NOSESSION', 1);
 }
 
+// The browser-facing endpoints must not log anyone in themselves. DokuWiki would accept a login
+// from request parameters (u, p) or an Authorization header on any request, so a plain link to
+// /authorize could sign a visitor in as someone else and carry that into every app. People log
+// in on the wiki's own login form instead.
+if (in_array($route, OIDCPROVIDER_SESSION_ROUTES, true)) {
+    foreach (['u', 'p', 'r', 'http_credentials'] as $k) unset($_GET[$k], $_POST[$k], $_REQUEST[$k]);
+    foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION', 'PHP_AUTH_USER', 'PHP_AUTH_PW'] as $k) unset($_SERVER[$k]);
+}
+
 if (!defined('DOKU_INC')) define('DOKU_INC', dirname(__DIR__, 3) . '/');
 require_once DOKU_INC . 'inc/init.php';
 

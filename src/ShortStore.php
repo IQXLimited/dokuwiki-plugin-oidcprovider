@@ -69,11 +69,13 @@ class ShortStore
         }
         $file = $this->file($kind, $id);
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
-        if (@file_put_contents($tmp, $value) === false || !@rename($tmp, $file)) {
+        $mask = umask(0077);        // private from the moment it exists
+        $ok = @file_put_contents($tmp, $value) !== false && @chmod($tmp, 0600) && @rename($tmp, $file);
+        umask($mask);
+        if (!$ok) {
             @unlink($tmp);
             throw new \RuntimeException('Short-lived store write failed');
         }
-        @chmod($file, 0600);
         if (random_int(1, 50) === 1) $this->collectGarbage();
     }
 
@@ -133,7 +135,9 @@ class ShortStore
         }
         // file backend: best effort, under a lock
         $file = $this->file($kind, $id);
+        $mask = umask(0077);
         $fh = @fopen($file, 'c+');
+        umask($mask);
         if ($fh === false) return 0;
         flock($fh, LOCK_EX);
         $data = json_decode((string)stream_get_contents($fh), true);
@@ -193,15 +197,19 @@ class ShortStore
     }
 
     /**
-     * Remove expired files (file backend), at most a few hundred per call.
+     * Remove expired files (file backend), looking at a few hundred per call, starting at a random
+     * place so long-lived records early in the list can't stop the rest from ever being looked at.
      */
     public function collectGarbage(): void
     {
         if ($this->redis) return;
         $now = time();
-        $n = 0;
-        foreach (glob($this->dir . '/*') ?: [] as $file) {
-            if (++$n > 500) break;
+        $files = glob($this->dir . '/*') ?: [];
+        $total = count($files);
+        if ($total === 0) return;
+        $start = random_int(0, $total - 1);
+        for ($i = 0; $i < min(500, $total); $i++) {
+            $file = $files[($start + $i) % $total];
             if (preg_match('/\.(tmp|taken)$/', $file)) {
                 if (@filemtime($file) < $now - 60) @unlink($file);
                 continue;

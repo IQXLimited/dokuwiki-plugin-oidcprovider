@@ -16,7 +16,8 @@ groups are managed; which apps someone may sign in to is controlled by their wik
 
 > **Security.** In December 2026 the plugin had an AI-assisted security review (a code review, then
 > live attack testing on a test copy) and all findings were fixed and re-tested. It also passes the
-> OpenID Foundation conformance suite's Basic OP test plan with no failures. Please report security
+> OpenID Foundation conformance suite's Basic OP test plan with no failures
+> ([results](docs/conformance-2026-12.md)). Please report security
 > problems privately to support@iqx.co.uk rather than in a public issue.
 
 ## Requirements
